@@ -19,9 +19,10 @@ Rectangle {
         appear.restart()
         if (!hover.hovered) { pointerInside = false; expanded = false }
     }
-    property real finishedHeight: 346
     readonly property bool finished: !!card?.end
-    onFinishedChanged: if (finished) finishedHeight = expanded ? Math.max(346, height) : 346
+    readonly property int rowHeight: 21
+    readonly property int meterY: finished ? Math.ceil(summary.y + summary.implicitHeight) + 14 : 143
+    readonly property real finishedHeight: meterY + 15 + steps.length * rowHeight + 43
     property int now: Date.now() / 1000
     readonly property string status: card?.state ?? "active"
     property color accent: status === "ask" ? "#ffcc70" : status === "stopped" ? "#ff879e" : status === "done" ? "#67efb3" : "#70e6ff"
@@ -39,7 +40,8 @@ Rectangle {
         if (card?.milestones?.length) return card.milestones.concat(card.history.slice(-1))
         return card?.history ?? []
     }
-    readonly property real reveal: Math.max(0, Math.min(1,(height-(notifying ? 88 : 72))/170))
+    readonly property int revealStart: notifying ? 88 : 72
+    readonly property real reveal: Math.max(0, Math.min(1,(height - revealStart) / Math.min(170, details.height - revealStart)))
     width: expanded ? 462 : 348
     height: !expanded ? (notifying ? 88 : 42) : finished ? finishedHeight : 264 + composer.implicitHeight
     radius: expanded ? 26 : 21
@@ -221,6 +223,7 @@ Rectangle {
     }
     Item {
         anchors.horizontalCenter: parent.horizontalCenter
+        id: details
         width: 418; height: pill.finished ? pill.finishedHeight : 264
         opacity: Math.min(pill.reveal, Math.max(0, (pill.width - 418) / 44))
         visible: opacity > 0
@@ -269,13 +272,14 @@ Rectangle {
         }
         Mono { anchors.right: parent.right; y: 51; text: pill.measured ? pill.percent : ""; font.pixelSize: 16; color: pill.accent }
         Label {
+            id: summary
             y: 80; width: parent.width
-            maximumLineCount: pill.finished ? Math.floor((parent.height - 204) / 20) : 3; wrapMode: Text.Wrap
+            maximumLineCount: pill.finished ? 7 : 3; wrapMode: Text.Wrap
             lineHeight: 1.1
             text: pill.card?.note || (pill.status === "ask" ? "Open Codex to answer." : pill.status === "stopped" ? "Work stopped." : pill.status === "done" ? "Finished." : "Waiting for the first progress update…")
         }
         Rectangle {
-            y: parent.height - 121; anchors.right: parent.right; width: parent.width * pill.reveal; height: 4; radius: 2; color: "#41ffffff"; clip: true
+            y: pill.meterY; anchors.right: parent.right; width: parent.width * pill.reveal; height: 4; radius: 2; color: "#41ffffff"; clip: true
             Rectangle {
                 id: meter
                 height: 4; radius: 2
@@ -303,13 +307,13 @@ Rectangle {
             }
         }
         Column {
-            y: parent.height - 106; width: parent.width
+            y: pill.meterY + 15; width: parent.width
             Repeater {
                 model: pill.steps
                 delegate: Row {
                     required property int index
                     required property string modelData
-                    height: 21; width: 418
+                    height: pill.rowHeight; width: 418
                     readonly property int offset: pill.firstStep + index - (pill.card?.count ?? 0)
                     readonly property bool complete: pill.card?.plan?.length ? offset < 0 : index < (pill.card?.milestones?.length ?? 0)
                     readonly property bool current: pill.card?.plan?.length ? offset === 0 : index === pill.steps.length-1
