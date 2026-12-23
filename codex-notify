@@ -1,0 +1,143 @@
+#!/usr/bin/python3
+import html
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import textwrap
+
+
+def is_title_update(message):
+    # Codex sends automatic chat titles through the same hook as replies.
+    if not message.lstrip().startswith("{"):
+        return False
+    try:
+        data = json.loads(message)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(data, dict) and len(data) == 1 and isinstance(data.get("title"), str)
+
+
+def preview(message):
+    message = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", message)
+    return textwrap.shorten(message.replace("**", "").replace("`", ""), width=180, placeholder="…")
+
+
+def quake_is_open(monitors):
+    return any(
+        monitor.get("specialWorkspace", {}).get("name") == "special:qconsole"
+        for monitor in monitors
+    )
+
+
+def desktop_is_focused(window):
+    return any(
+        str(window.get(key, "")).casefold() == "chatgpt"
+        for key in ("class", "initialClass")
+    )
+
+
+def focused_tmux_codex(window):
+    if str(window.get("class", "")).casefold() != "foot":
+        return False
+    try:
+        clients = subprocess.check_output(
+            ["/usr/bin/tmux", "list-clients", "-F", "#{client_pid} #{pane_current_command}"],
+            stderr=subprocess.DEVNULL, text=True, timeout=2,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return False
+
+    for client in clients.splitlines():
+        pid, _, command = client.partition(" ")
+        if command != "codex" or not pid.isdecimal():
+            continue
+        try:
+            stat = Path("/proc", pid, "stat").read_text()
+        except OSError:
+            continue
+        if int(stat.rsplit(")", 1)[1].split()[1]) == window.get("pid"):
+            return True
+    return False
+
+
+def suppress_notification():
+    pid = os.getppid()
+    while pid > 1:
+        process = Path("/proc") / str(pid)
+        try:
+            if process.joinpath("exe").readlink() == Path("/usr/lib/chatgpt/ChatGPT"):
+                return True  # The desktop app handles its own focus-aware notifications.
+            pid = int(process.joinpath("stat").read_text().rsplit(")", 1)[1].split()[1])
+        except OSError:
+            break
+
+    try:
+        monitors = json.loads(subprocess.check_output(
+            ["/usr/bin/hyprctl", "-j", "monitors"], stderr=subprocess.DEVNULL, timeout=2
+        ))
+    except (subprocess.SubprocessError, ValueError, OSError):
+        return False
+    if quake_is_open(monitors):
+        return True
+    try:
+        window = json.loads(subprocess.check_output(
+            ["/usr/bin/hyprctl", "-j", "activewindow"], stderr=subprocess.DEVNULL, timeout=2
+        ))
+    except (subprocess.SubprocessError, ValueError, OSError):
+        return False
+    return desktop_is_focused(window) or focused_tmux_codex(window)
+
+
+def send_to_island(event):
+    sys.dont_write_bytecode = True
+    from watch import clean
+    payload = {
+        "id": event.get("thread-id") or event.get("thread_id") or "codex-reply",
+        "turn": event.get("turn-id") or event.get("turn_id"),
+        "project": clean(Path(event.get("cwd") or "").name)[:30] or "Codex",
+        "body": clean(preview(event.get("last-assistant-message") or "")) or "Reply ready.",
+    }
+    try:
+        result = subprocess.run(
+            ["/usr/bin/qs", "ipc", "-p", str(Path(__file__).resolve().parent),
+             "call", "astra", "notify", json.dumps(payload)],
+            capture_output=True, text=True, timeout=2,
+        )
+        return result.returncode == 0 and result.stdout.strip() == "handled"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+if sys.argv[1:] == ["--self-test"]:
+    assert preview("**Done.** See [the file](/tmp/example).") == "Done. See the file."
+    assert len(preview("Long answer " * 100)) <= 180
+    shown = {"specialWorkspace": {"name": "special:qconsole"}}
+    assert quake_is_open([{}, shown])
+    assert not quake_is_open([{}])
+    assert desktop_is_focused({"class": "chatgpt"})
+    assert desktop_is_focused({"class": "", "initialClass": "ChatGPT"})
+    assert not desktop_is_focused({"class": "foot"})
+    assert not desktop_is_focused({})
+    raise SystemExit
+
+def notifications_enabled():
+    shell = "/usr/share/omarchy/bin/omarchy-shell"
+    if not os.access(shell, os.X_OK):
+        return True
+    dnd = subprocess.run([shell, "notifications", "isDnd"], capture_output=True, text=True)
+    return dnd.returncode == 0 and dnd.stdout.strip() == "off"
+
+
+event = json.loads(sys.argv[1])
+message = event.get("last-assistant-message") or ""
+if (event.get("type") == "agent-turn-complete" and not is_title_update(message)
+        and not suppress_notification() and notifications_enabled()):
+    body = preview(message) or "Reply ready."
+    if not send_to_island(event) and os.access("/usr/bin/notify-send", os.X_OK):
+        subprocess.run(["/usr/bin/notify-send", "-a", "Codex", "Codex", html.escape(body)], check=True)
+    sound = "/usr/lib/chatgpt/resources/codex-notification.wav"
+    if os.access("/usr/bin/pw-play", os.X_OK) and os.access(sound, os.R_OK):
+        subprocess.run(["/usr/bin/pw-play", "--media-role", "Notification", "--volume", "0.35", sound], check=True)
