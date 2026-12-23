@@ -19,6 +19,7 @@ Rectangle {
         appear.restart()
         if (!hover.hovered) { pointerInside = false; expanded = false }
     }
+    readonly property bool planMenu: !!card?.planMenu
     readonly property bool finished: !!card?.end
     readonly property int rowHeight: 21
     readonly property int meterY: finished ? Math.ceil(summary.y + summary.implicitHeight) + 14 : 143
@@ -43,7 +44,7 @@ Rectangle {
     readonly property int revealStart: notifying ? 88 : 72
     readonly property real reveal: Math.max(0, Math.min(1,(height - revealStart) / Math.min(170, details.height - revealStart)))
     width: expanded ? 462 : 348
-    height: !expanded ? (notifying ? 88 : 42) : finished ? finishedHeight : 264 + composer.implicitHeight
+    height: !expanded ? (notifying ? 88 : 42) : finished ? finishedHeight : details.height + composer.implicitHeight
     radius: expanded ? 26 : 21
     color: "#59090909"
     border.width: 1
@@ -210,7 +211,7 @@ Rectangle {
                 }
             }
         }
-        Mono { text: pill.measured ? pill.percent : pill.notifying && !pill.card?.start ? "CODEX" : pill.clock; color: pill.accent; font.pixelSize: 13 }
+        Mono { text: pill.measured ? pill.percent : pill.planMenu ? "PLAN" : pill.notifying && !pill.card?.start ? "CODEX" : pill.clock; color: pill.accent; font.pixelSize: 13 }
     }
     Label {
         x: 17; y: 39; width: parent.width - 34
@@ -224,7 +225,7 @@ Rectangle {
     Item {
         anchors.horizontalCenter: parent.horizontalCenter
         id: details
-        width: 418; height: pill.finished ? pill.finishedHeight : 264
+        width: 418; height: pill.finished ? pill.finishedHeight : pill.planMenu ? 140 : 264
         opacity: Math.min(pill.reveal, Math.max(0, (pill.width - 418) / 44))
         visible: opacity > 0
         RowLayout {
@@ -279,6 +280,7 @@ Rectangle {
             text: pill.card?.note || (pill.status === "ask" ? "Open Codex to answer." : pill.status === "stopped" ? "Work stopped." : pill.status === "done" ? "Finished." : "Waiting for the first progress update…")
         }
         Rectangle {
+            visible: !pill.planMenu
             y: pill.meterY; anchors.right: parent.right; width: parent.width * pill.reveal; height: 4; radius: 2; color: "#41ffffff"; clip: true
             Rectangle {
                 id: meter
@@ -328,8 +330,9 @@ Rectangle {
                 }
             }
         }
-        Rectangle { y: parent.height - 37; width: parent.width; height: 1; color: "#36ffffff" }
+        Rectangle { visible: !pill.planMenu; y: parent.height - 37; width: parent.width; height: 1; color: "#36ffffff" }
         RowLayout {
+            visible: !pill.planMenu
             y: parent.height - 33; width: parent.width; height: 27; spacing: 12
             Mono { Layout.fillWidth: true; text: pill.measured ? pill.card.count + " of " + pill.card.total + " steps" : pill.finished ? "FINISHED" : "LIVE ACTIVITY" }
             Mono { visible: !!pill.card?.agents; text: (pill.card?.agents ?? 0) + " agents" }
@@ -341,13 +344,13 @@ Rectangle {
     Composer {
         id: composer
         anchors.horizontalCenter: parent.horizontalCenter
-        width: 418; y: 263
+        width: 418; y: details.height - 1
         card: pill.card
         accent: pill.accent
         demo: pill.demo
         opened: pill.expanded && pill.visible
-        visible: !!card && !card.end && pill.height > 264
-        opacity: Math.min(1, (pill.height - 264) / 56)
+        visible: !!card && !card.end && pill.height > details.height
+        opacity: Math.min(1, (pill.height - details.height) / 56)
         onDismiss: pill.expanded = false
         onTypingChanged: if (!typing && !hover.hovered) close.restart()
         onBusyChanged: if (!busy && !hover.hovered) close.restart()

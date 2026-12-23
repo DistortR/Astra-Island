@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import UUID
 
 import websocket
+import plan_menu
 
 from watch import ROOT, Session
 
@@ -52,6 +53,10 @@ def dispatch(request, call):
 
 
 def send(request):
+    if request["action"] == "plan":
+        if not plan_menu.answer(request):
+            raise Rejected("Plan menu changed. Check the terminal.")
+        return "Plan choice sent"
     home = Path(os.getenv("CODEX_HOME") or Path.home()/".codex")
     with socket.socket(socket.AF_UNIX) as raw:
         raw.settimeout(4)

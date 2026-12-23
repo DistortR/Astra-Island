@@ -70,7 +70,7 @@ hook = home / ".local/bin/codex-notify"
 backup = hook.with_name("codex-notify.before-astra")
 target = root / "codex-notify"
 if not remove:
-    for name in ("shell.qml", "Island.qml", "Composer.qml", "Spark.qml", "watch.py", "control.py", "codex-notify"):
+    for name in ("shell.qml", "Island.qml", "Composer.qml", "Spark.qml", "watch.py", "plan_menu.py", "control.py", "codex-notify"):
         if not (root / name).is_file():
             sys.exit(f"Missing {name}. Install from the complete Astra Island folder.")
     if not main.is_file():

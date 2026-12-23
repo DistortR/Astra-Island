@@ -13,6 +13,7 @@ Item {
     readonly property var question: card?.questions?.[0] ?? null
     readonly property string destination: JSON.stringify([card?.id, card?.turn, question?.key, demo])
     readonly property bool typing: field.activeFocus
+    readonly property bool planMenu: !!card?.planMenu
     readonly property bool answering: !!question && !chatMode
     signal dismiss()
     property bool chatMode: false
@@ -52,12 +53,12 @@ Item {
         const text = field.text.trim()
         if (!stop && !text) return
         sentTo = destination
-        const kind = stop ? "stop" : answering ? "answer" : "message"
+        const kind = planMenu ? "plan" : stop ? "stop" : answering ? "answer" : "message"
         if (demo) {
             finish(true, "Demo only · " + (stop ? "Stop" : answering ? "Answer" : "Message") + " simulated")
             return
         }
-        if (!card.turn) return
+        if (!card.turn || (planMenu && (stop || !question.options.includes(text)))) return
         sending = kind
         pending = JSON.stringify({thread:card.id, turn:card.turn, action:kind,
                                   key:question?.key, text:stop ? "" : text})
@@ -160,11 +161,12 @@ Item {
         C.TextField {
             id: field
             Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredHeight: 37
-            enabled: !box.busy && box.acknowledged !== "stop" && !(box.answering && box.acknowledged === "answer")
+            readOnly: box.planMenu
+            enabled: !box.busy && box.acknowledged !== "stop" && !(box.answering && box.acknowledged)
             maximumLength: 8000
             font.family: "Adwaita Sans"; font.pixelSize: 14
             color: "#ffffff"; leftPadding: 12; rightPadding: 8
-            placeholderText: box.answering ? "Choose or type an answer…" : "Message this chat…"
+            placeholderText: box.planMenu ? "Select an option above…" : box.answering ? "Choose or type an answer…" : "Message this chat…"
             placeholderTextColor: "#b5bfca"
             selectionColor: "#69569e"
             background: Rectangle {
@@ -181,6 +183,7 @@ Item {
             onClicked: box.submit(false)
         }
         Chip {
+            visible: !box.planMenu
             text: box.confirmStop ? "Confirm stop" : "■  Stop"
             ink: "#ff91a3"
             enabled: !box.busy && box.acknowledged !== "stop"
@@ -200,7 +203,7 @@ Item {
                   box.answering ? "Review your answer before sending" : "Enter to send  ·  Esc to close")
         }
         Chip {
-            visible: !!box.question
+            visible: !!box.question && !box.planMenu
             enabled: !box.busy && !field.text
             text: box.answering ? "Message instead" : "Back to question"
             implicitHeight: 25

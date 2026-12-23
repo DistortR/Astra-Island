@@ -33,7 +33,7 @@ assert len(snapshots([sub,s],5)) == 2
 s.event("event_msg", {"type":"task_complete","turn_id":"old"}, 5)
 assert s.snapshot(6)["state"] == "active"
 s.event("event_msg", {"type":"turn_aborted"}, 6)
-assert s.snapshot(7)["state"] == "stopped" and not s.snapshot(14)
+assert s.snapshot(7)["state"] == "stopped" and s.snapshot(21) and not s.snapshot(22)
 with TemporaryDirectory() as d:
     path = Path(d)/"log"
     path.write_text('bad\n{"timestamp":"2026-01-01T00:00:00Z","type":"event_msg","payload":{"type":"task_started","turn_id":"next"}}')
@@ -111,3 +111,33 @@ with TemporaryDirectory() as d:
     assert f in feed.send(True)
     feed.close()
 print("Session notification checks passed")
+
+import plan_menu
+from unittest.mock import patch
+
+menu = """  Implement this plan?
+
+› 1. Yes, implement this plan          Switch to Default and start coding
+  2. Yes, clear context and implement  Start a fresh thread (current context: 22%
+                                       used)
+  3. No, stay in Plan mode             Continue planning with the model
+
+  enter select · esc back"""
+assert plan_menu.parse(menu)[0] == 0
+assert plan_menu.parse(menu.replace("› ", "  ").replace("  3.", "› 3."))[0] == 2
+assert not plan_menu.parse(menu.replace("clear context", "other"))
+assert not plan_menu.parse(menu + "\n$ ")
+assert not plan_menu.parse(menu.replace("› ", "  "))
+for index, text in enumerate(plan_menu.OPTIONS):
+    choice = dict(action="plan", thread="plan:%1", turn="token", key=["%1", 0], text=text)
+    with patch.object(plan_menu, "menus", side_effect=[[("%1","token",i)] for i in (0,index,index)]), \
+            patch.object(plan_menu, "tmux") as keys:
+        assert control.send(choice) == "Plan choice sent"
+        assert keys.call_args.args == ("send-keys","-t","%1","Enter")
+        if index:
+            assert keys.call_args_list[0].args[3:] == ("Down",)*index
+for stale in ([], [("%2","token",0)], [("%1","different",0)], [("%1","token",1)]):
+    with patch.object(plan_menu, "menus", return_value=stale), patch.object(plan_menu,"tmux") as keys:
+        assert not plan_menu.answer(choice)
+        keys.assert_not_called()
+print("Plan menu checks passed")

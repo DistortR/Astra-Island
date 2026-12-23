@@ -91,7 +91,9 @@ Changing the selected chat, turn or question clears the draft.
   <img src="docs/answer.gif" width="520" alt="A pending question opens in Astra. Selecting Ocean blue fills the answer field, then the demo confirms the simulated reply.">
 </p>
 
-Controls require the running local Codex app-server daemon and the system Python websocket-client package.
+For the English **Implement this plan?** menu in Codex CLI, Astra shows the tmux pane number and all three choices. Review the plan in that pane, select an option and press Answer. Clearing context starts a fresh thread. This feature uses the default local tmux server and checks the visible menu again before sending keys. Avoid typing in that pane while submitting. Copy mode, synchronized panes and unrecognized layouts are skipped. Use the terminal if the menu changes.
+
+Other controls require the running local Codex app-server daemon and the system Python websocket-client package.
 Actions use the local Unix socket with turn IDs. An inactive or independently running CLI session may be read-only.
 Messages and answers become part of the Codex conversation. Standard permission requests stay in Codex.
 Question titles and choices are visible in the expanded panel. Avoid sharing that area when working with sensitive information.
@@ -108,7 +110,7 @@ Without a total, the spinner and elapsed time replace the percentage.
 The activity list uses completed operations and reported milestones. File counts only include explicit file-change events.
 Turn completion means Codex finished responding. It does not certify a successful build.
 Inactive turns expire after five minutes of silence, questions after two hours.
-Finished turns remain available for seven seconds. Hover to keep a result open until the pointer leaves.
+Finished turns remain available for 15 seconds. Hover to keep a result open until the pointer leaves.
 The compact layer shrinks to 42 pixels tall. The working spinner uses the Codex asset provided by Omarchy. It turns once every nine seconds and tilts on new activity.
 Astra listens for changes with Linux inotify, reconciles the session tree once per minute, and falls back to polling when watches are unavailable.
 

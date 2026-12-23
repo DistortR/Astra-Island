@@ -1,5 +1,6 @@
 """Read-only local Codex activity feed. Only UI snapshots cross stdout."""
 import json
+import plan_menu
 import os
 import re
 import time
@@ -145,7 +146,7 @@ class Session:
     def snapshot(self, now):
         if not self.turn or self.hidden or not self.id or now - self.updated > 7200:
             return
-        if self.end and now - self.end > 7:
+        if self.end and now - self.end > 15:
             return
         state = self.state
         if self.questions:
@@ -235,6 +236,7 @@ def changes(root):
 
 def main():
     sessions, previous = {}, None
+    plans, next_check = [], 0
     feed = changes(ROOT)
     paths = next(feed)
     while True:
@@ -248,7 +250,10 @@ def main():
                     sessions.setdefault(path, Session()).read(path)
             except OSError:
                 sessions.pop(path, None)
-        cards = snapshots(sessions.values(), now)
+        if time.monotonic() >= next_check:
+            plans = list(plan_menu.cards())
+            next_check = time.monotonic() + 1.5
+        cards = plans + snapshots(sessions.values(), now)
         if cards != previous:
             print(json.dumps(cards), flush=True)
             previous = cards

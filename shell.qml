@@ -29,7 +29,7 @@ ShellRoot {
     }
     Timer {
         id: noticeTimeout
-        interval: 7000
+        interval: 15000
         onTriggered: {
             if (app.hovering && app.current?.turn === app.notice?.turn) { restart(); return }
             app.notice = null
@@ -62,7 +62,7 @@ ShellRoot {
         if (scene >= 0) return examples()
         if (!notice) return live
         const rows = live.filter(c => c.turn !== notice.turn)
-        return [notice].concat(rows)
+        return rows.filter(c => c.planMenu).concat([notice], rows.filter(c => !c.planMenu))
     }
     function examples() {
         const n = app.scene
