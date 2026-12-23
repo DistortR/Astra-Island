@@ -2,6 +2,12 @@
 
 A compact Codex status panel for Hyprland. It follows the focused monitor, hides in fullscreen and expands on hover. Scroll or click the arrows to switch between active local chats.
 
+<p align="center">
+  <img src="docs/sessions.gif" width="520" alt="Astra expands from a compact pill, switches between two local Codex chats and folds back up.">
+</p>
+
+The previews use Astra’s built-in demo sessions on a dark background. Run `qs ipc -p . call astra demo` from the installed folder to try it on your desktop.
+
 ## Install
 
 Use a terminal **inside Hyprland**. Keep the complete project folder somewhere permanent. The service runs directly from it. Run the installer as your normal desktop user.
@@ -81,13 +87,20 @@ Astra presents pending questions one at a time. Clear the field to use Message i
 Stop requires a second click within 3.5 seconds. Stopping does not undo previous actions.
 Changing the selected chat, turn or question clears the draft.
 
+<p align="center">
+  <img src="docs/answer.gif" width="520" alt="A pending question opens in Astra. Selecting Ocean blue fills the answer field, then the demo confirms the simulated reply.">
+</p>
+
 Controls require the running local Codex app-server daemon and the system Python websocket-client package.
 Actions use the local Unix socket with turn IDs. An inactive or independently running CLI session may be read-only.
 Messages and answers become part of the Codex conversation. Standard permission requests stay in Codex.
 Question titles and choices are visible in the expanded panel. Avoid sharing that area when working with sensitive information.
 
-
 ## Activity
+
+| In progress | Complete |
+| :---: | :---: |
+| ![Two of five steps complete with the current task and next step visible](docs/progress.png) | ![All five steps complete with a summary and operation count](docs/complete.png) |
 
 The local reader follows Codex session JSONL files.
 Progress measures completed steps from visible milestone updates or a structured plan.
