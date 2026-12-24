@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 
 typealias JSON = [String: Any]
 enum ControlError: Error { case offline, declined, changed, uncertain }
@@ -16,7 +16,7 @@ final class CodexSocket {
         var one: Int32 = 1
         var timeout = timeval(tv_sec: 4, tv_usec: 0)
         guard setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, 4) == 0,
-              setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout))) == 0
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout))) == 0
         else { throw ControlError.offline }
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
@@ -24,12 +24,18 @@ final class CodexSocket {
         guard path.utf8.count < MemoryLayout.size(ofValue: address.sun_path) else { throw ControlError.offline }
         withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path.utf8) }
         let result = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
         }
         guard result == 0 else { throw ControlError.offline }
         try upgrade()
-        _ = try call("initialize", ["clientInfo": ["name": "astra_island", "version": "1.0"],
-                                     "capabilities": ["experimentalApi": true]])
+        _ = try call(
+            "initialize",
+            [
+                "clientInfo": ["name": "astra_island", "version": "1.0"],
+                "capabilities": ["experimentalApi": true],
+            ])
         try write(Data(#"{"method":"initialized"}"#.utf8))
     }
 
@@ -37,18 +43,20 @@ final class CodexSocket {
 
     private func upgrade() throws {
         let key = withUnsafeBytes(of: UUID().uuid) { Data($0).base64EncodedString() }
-        let request = ["GET / HTTP/1.1", "Host: localhost", "Connection: Upgrade", "Upgrade: websocket",
-                       "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: " + key, "", ""].joined(separator: "\r\n")
+        let request = [
+            "GET / HTTP/1.1", "Host: localhost", "Connection: Upgrade", "Upgrade: websocket",
+            "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: " + key, "", "",
+        ].joined(separator: "\r\n")
         try stream.write(contentsOf: Data(request.utf8))
         var header = Data()
-        while header.count < 8192 && !header.suffix(4).elementsEqual([13,10,13,10]) {
+        while header.count < 8192 && !header.suffix(4).elementsEqual([13, 10, 13, 10]) {
             header += try read(1)
         }
         let challenge = Data((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").utf8)
         let accept = Data(Insecure.SHA1.hash(data: challenge)).base64EncodedString()
         let lines = String(decoding: header, as: UTF8.self).components(separatedBy: "\r\n")
         guard lines.first?.hasPrefix("HTTP/1.1 101 ") == true,
-              lines.contains(where: { $0.lowercased().hasPrefix("sec-websocket-accept: ") && $0.hasSuffix(accept) })
+            lines.contains(where: { $0.lowercased().hasPrefix("sec-websocket-accept: ") && $0.hasSuffix(accept) })
         else { throw ControlError.offline }
     }
 
@@ -60,7 +68,8 @@ final class CodexSocket {
             guard now < deadline else { throw ControlError.offline }
             let ms = Int32((deadline.uptimeNanoseconds - now.uptimeNanoseconds) / 1_000_000)
             guard poll(&descriptor, 1, ms) > 0, let chunk = try stream.read(upToCount: count - data.count),
-                  !chunk.isEmpty else { throw ControlError.offline }
+                !chunk.isEmpty
+            else { throw ControlError.offline }
             data += chunk
         }
         return data
@@ -91,13 +100,18 @@ final class CodexSocket {
             }
             guard length <= 16_777_216 - UInt64(data.count) else { throw ControlError.offline }
             let chunk = try read(Int(length))
-            if opcode == 9 { try write(chunk, opcode: 10); continue }
+            if opcode == 9 {
+                try write(chunk, opcode: 10)
+                continue
+            }
             if opcode == 10 { continue }
             guard opcode == 1 || opcode == 0 else { throw ControlError.offline }
             data += chunk
             if h[0] & 128 != 0 { break }
         }
-        guard let object = try JSONSerialization.jsonObject(with: data) as? JSON else { throw ControlError.offline }
+        guard let object = try JSONSerialization.jsonObject(with: data) as? JSON else {
+            throw ControlError.offline
+        }
         return object
     }
     func call(_ method: String, _ params: JSON) throws -> JSON {
@@ -116,17 +130,26 @@ struct Target: Equatable {
     let thread: String
     let turn: String
 }
-enum Action { case message(String), stop }
+enum Action {
+    case message(String)
+    case stop
+}
 
 extension CodexSocket {
     func verify(_ target: Target) throws {
-        let info = try call("thread/read", ["threadId":target.thread])
+        let info = try call("thread/read", ["threadId": target.thread])
         guard let thread = info["thread"] as? JSON, let status = thread["status"] as? JSON,
-              status["type"] as? String == "active" else { throw ControlError.changed }
-        let result = try call("thread/turns/list", ["threadId":target.thread, "limit":1,
-                                                    "sortDirection":"desc", "itemsView":"notLoaded"])
+            status["type"] as? String == "active"
+        else { throw ControlError.changed }
+        let result = try call(
+            "thread/turns/list",
+            [
+                "threadId": target.thread, "limit": 1,
+                "sortDirection": "desc", "itemsView": "notLoaded",
+            ])
         guard let current = (result["data"] as? [JSON])?.first, current["id"] as? String == target.turn,
-              current["status"] as? String == "inProgress" else { throw ControlError.changed }
+            current["status"] as? String == "inProgress"
+        else { throw ControlError.changed }
     }
 
     func perform(_ action: Action, on target: Target) throws {
@@ -134,15 +157,19 @@ extension CodexSocket {
         do {
             switch action {
             case .stop:
-                _ = try call("turn/interrupt", ["threadId":target.thread, "turnId":target.turn])
+                _ = try call("turn/interrupt", ["threadId": target.thread, "turnId": target.turn])
             case .message(let text):
-                guard !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
-                      text.count <= 8000 else { throw ControlError.declined }
-                let response = try call("turn/steer", ["threadId":target.thread, "expectedTurnId":target.turn,
-                    "input":[["type":"text", "text":text, "text_elements":[]] as JSON]])
+                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    text.count <= 8000
+                else { throw ControlError.declined }
+                let response = try call(
+                    "turn/steer",
+                    [
+                        "threadId": target.thread, "expectedTurnId": target.turn,
+                        "input": [["type": "text", "text": text, "text_elements": []] as JSON],
+                    ])
                 guard response["turnId"] as? String == target.turn else { throw ControlError.uncertain }
             }
-        } catch ControlError.declined { throw ControlError.declined }
-          catch { throw ControlError.uncertain }
+        } catch ControlError.declined { throw ControlError.declined } catch { throw ControlError.uncertain }
     }
 }
