@@ -27,24 +27,20 @@ final class IslandPanel: NSPanel {
 }
 
 final class HoverView: NSHostingView<IslandView> {
-    var enter: () -> Void = {}
-    var leave: () -> Void = {}
-    override func mouseEntered(with event: NSEvent) { enter() }
-    override func mouseExited(with event: NSEvent) { leave() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-@MainActor final class IslandController: NSObject, NSWindowDelegate {
+@MainActor final class IslandController: NSObject {
     let model = IslandModel()
     let panel = IslandPanel(
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
         backing: .buffered, defer: false)
     private var timer: Timer?
-    private var hoverTask: DispatchWorkItem?
+    private var hoverTimer: Timer?
+    private var outsideSince: TimeInterval?
     private var ignoreUntilExit = false
 
     func start() {
-        panel.delegate = self
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -62,12 +58,6 @@ final class HoverView: NSHostingView<IslandView> {
         panel.step = { [weak model] in model?.step($0) }
         let view = HoverView(rootView: IslandView(model: model))
         view.sizingOptions = []
-        view.enter = { [weak self] in self?.hover(true) }
-        view.leave = { [weak self] in self?.hover(false) }
-        view.addTrackingArea(
-            NSTrackingArea(
-                rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                owner: view, userInfo: nil))
         panel.contentView = view
         model.resize = { [weak self] in self?.layout() }
         model.close = panel.escape
@@ -87,28 +77,32 @@ final class HoverView: NSHostingView<IslandView> {
     }
 
     @objc private func tick() { model.refresh() }
-    private func hover(_ inside: Bool) {
-        hoverTask?.cancel()
-        if !inside { ignoreUntilExit = false }
-        guard !ignoreUntilExit else { return }
-        let task = DispatchWorkItem { [weak self] in
-            guard let self, self.panel.isVisible else { return }
-            if inside { self.model.toggle(true) } else if !self.panel.isKeyWindow { self.collapse(escape: false) }
+    // The menu bar can consume mouse-enter events while another app is active.
+    @objc private func checkPointer() {
+        if panel.frame.contains(NSEvent.mouseLocation) {
+            outsideSince = nil
+            if !ignoreUntilExit && !model.expanded { model.toggle(true) }
+            return
         }
-        hoverTask = task
-        DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? 0.09 : 0.25), execute: task)
+        ignoreUntilExit = false
+        guard model.expanded, !panel.isKeyWindow else {
+            outsideSince = nil
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let outsideSince {
+            if now - outsideSince >= 0.22 { collapse(escape: false) }
+        } else {
+            outsideSince = now
+        }
     }
     private func collapse(escape: Bool) {
-        hoverTask?.cancel()
+        outsideSince = nil
         ignoreUntilExit = escape && panel.frame.contains(NSEvent.mouseLocation)
         panel.makeFirstResponder(nil)
         if panel.isKeyWindow { panel.resignKey() }
         model.toggle(false)
     }
-    func windowDidResignKey(_ notification: Notification) {
-        if !panel.frame.contains(NSEvent.mouseLocation) { hover(false) }
-    }
-
     @objc func layout() {
         guard model.current != nil,
             let screen = NSScreen.screens.first(where: {
@@ -118,6 +112,9 @@ final class HoverView: NSHostingView<IslandView> {
                 return CGDisplayIsBuiltin(id.uint32Value) != 0
             })
         else {
+            hoverTimer?.invalidate()
+            hoverTimer = nil
+            outsideSince = nil
             panel.orderOut(nil)
             ignoreUntilExit = false
             return
@@ -136,5 +133,12 @@ final class HoverView: NSHostingView<IslandView> {
             panel.setFrame(goal, display: true, animate: animate)
         }
         if !panel.isVisible { panel.orderFrontRegardless() }
+        if hoverTimer == nil {
+            let timer = Timer(
+                timeInterval: 0.08, target: self, selector: #selector(checkPointer), userInfo: nil, repeats: true)
+            timer.tolerance = 0.02
+            RunLoop.main.add(timer, forMode: .common)
+            hoverTimer = timer
+        }
     }
 }

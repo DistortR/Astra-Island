@@ -44,7 +44,7 @@ The app-server interface is experimental. When a question arrives after the turn
 
 ## Checks and removal
 
-Run from `macOS/`. Server tests start an isolated local Codex server with a temporary home. Screen tests show demo windows. The fullscreen check briefly enters and leaves a test Space.
+Run from `macOS/`. Server tests start an isolated local Codex server with a temporary home. Screen tests move the pointer over demo windows and restore it afterward. The fullscreen check briefly enters and leaves a test Space.
 
 ```sh
 ./test.sh

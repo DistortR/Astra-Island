@@ -19,12 +19,26 @@ import SwiftUI
                     != 0
             })
         else { fatalError("No internal screen") }
+        let original = CGEvent(source: nil)!.location
+        let top = NSScreen.screens[0].frame.maxY - screen.frame.maxY
+        func hover(_ offset: CGFloat, _ depth: CGFloat) {
+            let point = CGPoint(x: screen.frame.midX + offset, y: top + depth)
+            precondition(CGWarpMouseCursorPosition(point) == .success)
+            wait(0.75)
+        }
         let m = controller.model
         for index in 0..<5 {
             m.preview(index)
             for open in [false, true] {
-                m.toggle(open)
-                RunLoop.main.run(until: Date().addingTimeInterval(0.38))
+                if open {
+                    let x = index == 0 ? 0 : (m.cutout / 2 + 36) * (index.isMultiple(of: 2) ? -1 : 1)
+                    hover(x, m.bar / 2)
+                    assert(m.expanded, "Hover did not open the panel")
+                    hover(0, 100)
+                } else {
+                    hover(320, 280)
+                }
+                assert(m.expanded == open)
                 let window = controller.panel
                 assert(window.isVisible && window.screen == screen)
                 if index == 0 {
@@ -54,7 +68,7 @@ import SwiftUI
             }
         }
         m.preview(0)
-        m.toggle(true)
+        hover(0, m.bar / 2)
         let panel = controller.panel
         func wait(_ seconds: Double) {
             let end = Date().addingTimeInterval(seconds)
@@ -85,7 +99,8 @@ import SwiftUI
                 keyCode: 53)!)
         wait(0.3)
         assert(!m.expanded && !panel.isKeyWindow)
-        print("PASS • click to type and Escape")
+        CGWarpMouseCursorPosition(original)
+        print("PASS • camera, both wings, panel body, pointer exit, click to type and Escape")
         if CommandLine.arguments.contains("--fullscreen") {
             let sample = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 700, height: 480),
