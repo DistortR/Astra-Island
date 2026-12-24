@@ -1,7 +1,7 @@
 import AppKit
 
 @main enum PanelTest {
-    static func main() {
+    @MainActor static func main() {
         let screen = CGRect(x: -1512, y: 40, width: 1512, height: 982)
         let layout = IslandLayout(screen: screen, cutout: 196, top: 32)
         let small = layout.frame(expanded: false, asking: false)
@@ -10,10 +10,10 @@ import AppKit
         assert(large.maxY == screen.maxY && small.maxY == screen.maxY)
         assert(large.width > small.width && small.width >= 196 + 120)
         assert(small.minY == screen.maxY - 32 && large.height > 300)
-        assert(CodexMark.degrees(at: 0.6) == 0)
-        assert(abs(CodexMark.degrees(at: 1.55) - 180) < 0.01)
-        assert(CodexMark.degrees(at: 2.5) == 360)
-        assert(CodexMark.degrees(at: 9.3) == 0)
+        let spin = CodexMark.spin()
+        let seconds = spin.keyTimes!.map { $0.doubleValue * spin.duration }
+        assert(abs(seconds[1] - 0.7) < 0.001 && abs(seconds[2] - 2.4) < 0.001)
+        assert(seconds.last == 9 && (spin.values as? [Double])?.last == Double.pi * 2)
         let m = IslandModel()
         m.preview(0)
         assert(m.cards.count == 5)

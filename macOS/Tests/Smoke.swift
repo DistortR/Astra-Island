@@ -35,11 +35,12 @@ import SwiftUI
                 assert(abs(window.frame.maxY - screen.frame.maxY) < 1)
                 assert(abs(window.frame.midX - screen.frame.midX) < 1)
                 assert(!window.isKeyWindow)
-                if open && CommandLine.arguments.contains("--capture") && index <= 1 {
+                if CommandLine.arguments.contains("--capture") && (index == 0 || (index == 1 && open)) {
                     let capture = Process()
                     capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
                     capture.arguments = [
-                        "-x", "-o", "-l", String(window.windowNumber), ".build/glass-\(index).png",
+                        "-x", "-o", "-l", String(window.windowNumber),
+                        open ? ".build/glass-\(index).png" : ".build/compact.png",
                     ]
                     try! capture.run()
                     capture.waitUntilExit()

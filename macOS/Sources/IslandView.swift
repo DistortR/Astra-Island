@@ -14,11 +14,9 @@ extension Card {
     }
 }
 
-struct CodexMark: View {
+struct CodexMark: NSViewRepresentable {
     let operations: Int
     @Environment(\.accessibilityReduceMotion) private var reduce
-    @State private var started = Date()
-    @State private var tilt = 0.0
 
     static let icon: NSImage = {
         let path =
@@ -32,35 +30,68 @@ struct CodexMark: View {
     }()
 
     // Match Spark.qml: wait 700 ms, turn over 1.7 s, then rest for 6.6 s.
-    static func degrees(at time: Double) -> Double {
-        let t = min(1, max(0, (time.truncatingRemainder(dividingBy: 9) - 0.7) / 1.7))
-        return 360 * (t < 0.5 ? 4 * t * t * t : 1 - 4 * pow(1 - t, 3))
+    static func spin() -> CAKeyframeAnimation {
+        let spin = CAKeyframeAnimation(keyPath: "transform.rotation.z")
+        spin.duration = 9
+        spin.keyTimes = [0, NSNumber(value: 0.7 / 9), NSNumber(value: 2.4 / 9), 1]
+        spin.values = [0.0, 0.0, Double.pi * 2, Double.pi * 2]
+        spin.timingFunctions = [
+            .init(name: .linear), .init(controlPoints: 0.65, 0, 0.35, 1), .init(name: .linear),
+        ]
+        spin.repeatCount = .infinity
+        return spin
     }
 
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduce)) { context in
-            let t = reduce ? 0 : context.date.timeIntervalSince(started)
-            let phase = min(2.4, t.truncatingRemainder(dividingBy: 4.5))
-            LinearGradient(
-                stops: [
-                    .init(color: Color(red: 0.70, green: 0.57, blue: 1), location: 0),
-                    .init(color: Color(red: 0.44, green: 0.90, blue: 1), location: 0.68),
-                    .init(color: .white, location: 1),
-                ], startPoint: .bottomLeading, endPoint: .topTrailing
-            )
-            .mask(Image(nsImage: Self.icon).resizable().scaledToFit())
-            .frame(width: 26, height: 26)
-            .scaleEffect(0.945 + 0.055 * cos(phase * .pi / 1.2))
-            .rotationEffect(.degrees(Self.degrees(at: t) + tilt))
+    final class Glyph: NSView {
+        let color = CAGradientLayer()
+        var previous: Int?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> Glyph {
+        let view = Glyph(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
+        view.wantsLayer = true
+        let glyph = view.color
+        glyph.frame = view.bounds
+        glyph.colors = [
+            NSColor(srgbRed: 0.70, green: 0.57, blue: 1, alpha: 1).cgColor,
+            NSColor(srgbRed: 0.44, green: 0.9, blue: 1, alpha: 1).cgColor, NSColor.white.cgColor,
+        ]
+        glyph.locations = [0, 0.68, 1]
+        glyph.startPoint = CGPoint(x: 0, y: 0)
+        glyph.endPoint = CGPoint(x: 1, y: 1)
+        let mask = CALayer()
+        mask.frame = glyph.bounds
+        var rect = NSRect(x: 0, y: 0, width: 96, height: 96)
+        mask.contents = Self.icon.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        glyph.mask = mask
+        view.layer?.addSublayer(glyph)
+        return view
+    }
+    func updateNSView(_ view: Glyph, context: Context) {
+        let glyph = view.color
+        defer { view.previous = operations }
+        if reduce {
+            glyph.removeAllAnimations()
+            return
         }
-        .onChange(of: operations) { old, new in
-            guard new > old, !reduce else { return }
-            withAnimation(.easeOut(duration: 0.155)) { tilt = -12 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.155) {
-                withAnimation(.spring(duration: 0.395, bounce: 0.3)) { tilt = 0 }
-            }
+        if glyph.animation(forKey: "spin") == nil {
+            glyph.add(Self.spin(), forKey: "spin")
+            let breathe = CAKeyframeAnimation(keyPath: "transform.scale")
+            breathe.values = [1, 0.89, 1, 1]
+            breathe.keyTimes = [0, NSNumber(value: 1.2 / 4.5), NSNumber(value: 2.4 / 4.5), 1]
+            breathe.duration = 4.5
+            breathe.timingFunctions = Array(repeating: .init(name: .easeInEaseOut), count: 3)
+            breathe.repeatCount = .infinity
+            glyph.add(breathe, forKey: "breathe")
         }
-        .accessibilityLabel("Codex working")
+        if let previous = view.previous, operations > previous {
+            let tilt = CAKeyframeAnimation(keyPath: "transform.rotation.z")
+            tilt.isAdditive = true
+            tilt.duration = 0.55
+            tilt.keyTimes = [0, 0.28, 0.82, 1]
+            tilt.values = [0, -Double.pi / 15, 0.02, 0]
+            glyph.add(tilt, forKey: "tilt")
+        }
     }
 }
 
@@ -68,7 +99,7 @@ private struct Mark: View {
     let card: Card
     var body: some View {
         if card.questions.isEmpty && card.end == nil {
-            CodexMark(operations: card.operations)
+            CodexMark(operations: card.operations).frame(width: 26, height: 26).accessibilityLabel("Codex working")
         } else {
             Image(
                 systemName: !card.questions.isEmpty
