@@ -137,3 +137,5 @@ Run these checks on a machine with the dependencies installed. The installer tes
 /usr/bin/python3 -B test_notify.py
 /usr/bin/python3 -B test_install.py
 ```
+
+With Astra running in live mode from this checkout, keep the pointer away from the top-center of the display and run `/usr/bin/python3 -B test_layout.py`. A sample completion appears briefly without playing a sound. The test checks that the card stays 42 pixels tall.

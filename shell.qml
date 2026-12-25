@@ -13,17 +13,27 @@ ShellRoot {
     property var notice: null
     property bool composing: false
 
+    function mergeNotice(reply, rows) {
+        const row = rows.find(c => c.id === reply.id && c.start <= reply.receivedAt
+                                 && (!reply.eventTurn || c.turn === reply.eventTurn))
+        if (!row) return reply
+        return Object.assign({}, reply, row, {
+            eventTurn: row.turn, end: row.end || reply.end, state: "done",
+            title: "Turn complete", note: row.end && row.note || reply.preview, questions: []
+        })
+    }
+
     function notifyReply(payload) {
         if (scene >= 0) return "offline"
         const data = JSON.parse(payload)
-        const row = live.find(c => c.id === data.id && (!data.turn || c.turn === data.turn))
-        const turn = data.turn || row?.turn || ("reply-" + Date.now())
-        if (dismissed.includes(turn)) return "handled"
         const now = Date.now()/1000
-        notice = Object.assign({start:0, project:data.project, ops:0, count:0, total:0},
-                               row || {}, {id:data.id, turn:turn, end:row?.end || now,
-                               state:"done", title:"Reply ready", note:row?.end && row.note || data.body,
-                               preview:data.body, questions:[]})
+        const reply = mergeNotice({
+            id: data.id, turn: data.turn || ("reply-" + Date.now()), eventTurn: data.turn,
+            receivedAt: now, start: 0, end: now, project: data.project, ops: 0, count: 0, total: 0,
+            state: "done", title: "Turn complete", note: data.body, preview: data.body, questions: []
+        }, live)
+        if (dismissed.includes(reply.turn)) return "handled"
+        notice = reply
         noticeTimeout.restart()
         return "handled"
     }
@@ -40,8 +50,12 @@ ShellRoot {
         const next = rows.filter(c => !dismissed.includes(c.turn))
         if (scene < 0 && hovering && current?.end && !next.some(c => c.id === current.id))
             next.push(current)
-        if (notice && next.some(c => c.id === notice.id && c.turn !== notice.turn && c.start >= notice.end))
-            notice = null
+        if (notice) {
+            if (rows.some(c => c.id === notice.id && c.turn !== notice.eventTurn && c.start > notice.receivedAt))
+                notice = null
+            else
+                notice = mergeNotice(notice, rows)
+        }
         live = next
     }
     function hoverChanged(inside) {
@@ -61,7 +75,7 @@ ShellRoot {
     readonly property var cards: {
         if (scene >= 0) return examples()
         if (!notice) return live
-        const rows = live.filter(c => c.turn !== notice.turn)
+        const rows = live.filter(c => c.id !== notice.id)
         return rows.filter(c => c.planMenu).concat([notice], rows.filter(c => !c.planMenu))
     }
     function examples() {
@@ -151,7 +165,7 @@ ShellRoot {
             anchors.top: true
             margins.top: 8
             implicitWidth: 490
-            implicitHeight: pill.expanded || pill.notifying || pill.height > 42 ? 520 : 42
+            implicitHeight: pill.expanded || pill.height > 42 ? 520 : 42
             color: "transparent"
             mask: Region { item: pill; radius: pill.radius }
             Island {

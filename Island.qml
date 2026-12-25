@@ -9,7 +9,6 @@ Rectangle {
     required property int sessions
     signal switchBy(int delta)
     property bool expanded: false
-    readonly property bool notifying: !!card?.preview
     readonly property bool composing: composer.typing || composer.busy
     // Keep the finished card mounted until the last frame of its fade.
     property bool pointerInside: false
@@ -41,10 +40,10 @@ Rectangle {
         if (card?.milestones?.length) return card.milestones.concat(card.history.slice(-1))
         return card?.history ?? []
     }
-    readonly property int revealStart: notifying ? 88 : 72
+    readonly property int revealStart: 72
     readonly property real reveal: Math.max(0, Math.min(1,(height - revealStart) / Math.min(170, details.height - revealStart)))
     width: expanded ? 462 : 348
-    height: !expanded ? (notifying ? 88 : 42) : finished ? finishedHeight : details.height + composer.implicitHeight
+    height: !expanded ? 42 : finished ? finishedHeight : details.height + composer.implicitHeight
     radius: expanded ? 26 : 21
     color: "#59090909"
     border.width: 1
@@ -179,8 +178,8 @@ Rectangle {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             font.weight: Font.DemiBold
-            text: pill.notifying ? (pill.card.project || "Codex") + " · Reply ready" : pill.card?.title ?? ""
-            color: pill.notifying ? pill.accent : "#f4f4f4"
+            text: pill.card?.title ?? ""
+            color: pill.status === "done" ? pill.accent : "#f4f4f4"
         }
         Pulse { visible: pill.status === "active" && pill.sessions === 1 }
         Mono { visible: pill.sessions > 1; text: (pill.position+1) + "/" + pill.sessions }
@@ -189,10 +188,10 @@ Rectangle {
             Layout.preferredWidth: 17; Layout.preferredHeight: 17
             property color ink: pill.accent
             onInkChanged: requestPaint()
-            property real amount: pill.measured ? pill.progress : 0.26
+            property real amount: pill.status === "done" ? 1 : pill.measured ? pill.progress : 0.26
             Behavior on amount { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
             onAmountChanged: requestPaint()
-            visible: pill.measured || pill.status === "active"
+            visible: pill.measured || pill.status === "active" || pill.status === "done"
             RotationAnimation on rotation {
                 running: pill.visible && !pill.measured && !pill.expanded && pill.status === "active"
                 from: 0; to: 360; duration: 1600; loops: Animation.Infinite
@@ -211,16 +210,17 @@ Rectangle {
                 }
             }
         }
-        Mono { text: pill.measured ? pill.percent : pill.planMenu ? "PLAN" : pill.notifying && !pill.card?.start ? "CODEX" : pill.clock; color: pill.accent; font.pixelSize: 13 }
-    }
-    Label {
-        x: 17; y: 39; width: parent.width - 34
-        visible: pill.notifying && opacity > 0
-        opacity: Math.max(0, 1 - (pill.width - 348) / 65)
-        font.pixelSize: 13
-        maximumLineCount: 2
-        wrapMode: Text.Wrap
-        text: pill.card?.preview ?? ""
+        Mono {
+            visible: pill.status !== "done" && pill.measured
+            text: pill.percent
+            color: pill.accent
+            font.pixelSize: 13
+        }
+        Mono {
+            text: pill.planMenu && !pill.measured ? "PLAN" : pill.status === "done" && !pill.card?.start ? "—" : pill.clock
+            color: pill.accent
+            font.pixelSize: 13
+        }
     }
     Item {
         anchors.horizontalCenter: parent.horizontalCenter
