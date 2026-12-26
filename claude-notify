@@ -1,0 +1,14 @@
+#!/usr/bin/python3
+"""Claude Code Stop hook. Hands the finished reply to the shared alert rules."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+event = json.load(sys.stdin)
+if event.get("hook_event_name") == "Stop":
+    subprocess.run(["/usr/bin/python3", str(Path(__file__).resolve().with_name("codex-notify")), json.dumps({
+        "type": "agent-turn-complete", "agent": "claude",
+        "thread-id": event.get("session_id"), "turn-id": event.get("prompt_id"), "cwd": event.get("cwd"),
+        "last-assistant-message": (event.get("last_assistant_message") or "")[:4000],
+    })], stdout=subprocess.DEVNULL)

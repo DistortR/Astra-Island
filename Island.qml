@@ -19,14 +19,17 @@ Rectangle {
         if (!hover.hovered) { pointerInside = false; expanded = false }
     }
     readonly property bool planMenu: !!card?.planMenu
+    readonly property bool claude: card?.agent === "claude"
+    readonly property string agentName: claude ? "Claude" : "Codex"
     readonly property bool finished: !!card?.end
     readonly property int rowHeight: 21
     readonly property int meterY: finished ? Math.ceil(summary.y + summary.implicitHeight) + 14 : 143
     readonly property real finishedHeight: meterY + 15 + steps.length * rowHeight + 43
     property int now: Date.now() / 1000
     readonly property string status: card?.state ?? "active"
-    property color accent: status === "ask" ? "#ffcc70" : status === "stopped" ? "#ff879e" : status === "done" ? "#67efb3" : "#70e6ff"
-    property color secondary: status === "active" ? "#b292ff" : status === "done" ? "#46cced" : "#ff9263"
+    property color accent: status === "ask" ? "#ffcc70" : status === "stopped" ? "#ff879e" : status === "done" ? "#67efb3" : claude ? "#f3e9df" : "#70e6ff"
+    property color secondary: status === "active" ? (claude ? "#d97757" : "#b292ff") : status === "done" ? "#46cced"
+        : status === "ask" && claude ? "#ffe9a8" : "#ff9263"
     Behavior on accent { ColorAnimation { duration: 250 } }
     Behavior on secondary { ColorAnimation { duration: 250 } }
     readonly property bool measured: !!card?.total
@@ -163,6 +166,7 @@ Rectangle {
     }
     Spark {
         accent: pill.accent
+        claude: pill.claude
         id: spark
         x: 13 + 6*pill.reveal
         y: 9 + 4*pill.reveal
@@ -231,7 +235,7 @@ Rectangle {
         RowLayout {
             x: 31; y: 10; height: 30; width: parent.width - x; spacing: 10
             Mono { text: "ASTRA"; font.letterSpacing: 2.5; font.bold: true; color: pill.accent }
-            Mono { Layout.fillWidth: true; Layout.minimumWidth: 0; text: " / " + (pill.card?.project || "Codex") }
+            Mono { Layout.fillWidth: true; Layout.minimumWidth: 0; text: " / " + (pill.card?.project || pill.agentName) }
             Rectangle {
                 implicitWidth: badge.implicitWidth + 16; implicitHeight: 21; radius: 10
                 color: Qt.alpha(pill.accent, 0.15)
@@ -277,7 +281,7 @@ Rectangle {
             y: 80; width: parent.width
             maximumLineCount: pill.finished ? 7 : 3; wrapMode: Text.Wrap
             lineHeight: 1.1
-            text: pill.card?.note || (pill.status === "ask" ? "Open Codex to answer." : pill.status === "stopped" ? "Work stopped." : pill.status === "done" ? "Finished." : "Waiting for the first progress update…")
+            text: pill.card?.note || (pill.status === "ask" ? "Open " + pill.agentName + " to answer." : pill.status === "stopped" ? "Work stopped." : pill.status === "done" ? "Finished." : "Waiting for the first progress update…")
         }
         Rectangle {
             visible: !pill.planMenu
@@ -309,6 +313,7 @@ Rectangle {
             }
         }
         Column {
+            visible: !pill.planMenu
             y: pill.meterY + 15; width: parent.width
             Repeater {
                 model: pill.steps

@@ -1,12 +1,13 @@
 # Astra Island
 
-A compact Codex status panel for Hyprland. It follows the focused monitor, hides in fullscreen and expands on hover. Scroll or click the arrows to switch between active local chats.
+A compact Codex and Claude Code status panel for Hyprland. It follows the focused monitor, hides in fullscreen and expands on hover. Scroll or click the arrows to switch between active local chats. Each card takes the icon and colors of its own agent.
 
 <p align="center">
   <img src="docs/sessions.gif" width="520" alt="Astra expands from a compact pill, switches between two local Codex chats and folds back up.">
+  <img src="docs/claude-sessions.gif" width="520" alt="The same panel in warm white and terracotta switches between two Claude Code chats while the Claude icon pulls in its rays and splats back out.">
 </p>
 
-The previews use Astra’s built-in demo sessions on a dark background. Run `qs ipc -p . call astra demo` from the installed folder to try it on your desktop.
+The previews use Astra’s built-in demo sessions on a dark background. Run `qs ipc -p . call astra demo` from the installed folder to try it on your desktop, or `demoClaude` for the Claude Code cards.
 
 ## Install
 
@@ -17,7 +18,7 @@ Use a terminal **inside Hyprland**. Keep the complete project folder somewhere p
 | Omarchy | Hyprland with Lua configuration. Tested on Hyprland 0.57.2 with Quickshell 0.3.2. |
 | Arch Linux and Arch derivatives such as EndeavourOS | The same Hyprland Lua setup and an active systemd user `graphical-session.target`. Tested with a stock configuration layout in isolation. |
 
-Astra uses Hyprland APIs. A classic `hyprland.conf`-only setup, Sway, GNOME and KDE are outside the installer's scope. Use a local Codex client that writes session files under `~/.codex/sessions` for live activity.
+Astra uses Hyprland APIs. A classic `hyprland.conf`-only setup, Sway, GNOME and KDE are outside the installer's scope. For live activity, use a local Codex client that writes session files under `~/.codex/sessions`, Claude Code, or both.
 
 ### 1. Check dependencies
 
@@ -43,9 +44,9 @@ Astra uses [Quickshell](https://archlinux.org/packages/extra/x86_64/quickshell/)
 qs ipc -p . call astra demo
 ```
 
-The installer enables login startup and starts Astra immediately. The five-scene demo returns to live activity automatically. Outside the demo the island stays hidden while idle. Restart your Codex client and start a new chat to pick up the progress instructions and notification hook.
+The installer enables login startup and starts Astra immediately. The five-scene demo returns to live activity automatically. Outside the demo the island stays hidden while idle. Restart your Codex client or Claude Code and start a new chat to pick up the progress instructions and notification hook.
 
-For a simulated question, run `qs ipc -p . call astra preview`. Use `qs ipc -p . call astra live` to leave either preview. Preview controls never send actions to Codex.
+`qs ipc -p . call astra demoClaude` plays seven Claude Code scenes, including the plan and permission cards. For a simulated question, run `qs ipc -p . call astra preview`. Use `qs ipc -p . call astra live` to leave either preview. Preview controls never send actions to a chat.
 
 ### What changes
 
@@ -55,8 +56,10 @@ For a simulated question, run `qs ipc -p . call astra preview`. Use `qs ipc -p .
 | `~/.config/hypr/looknfeel.lua` or `~/.config/hypr/hyprland.lua` | Adds an Astra-only layer rule for blur and animation, then reloads Hyprland. Omarchy's imported `looknfeel.lua` takes priority. |
 | `~/.codex/AGENTS.md` | Requests step counts in visible progress updates across this user's local Codex projects. |
 | `~/.codex/config.toml` | Adds the completion hook only when the top-level `notify` setting is absent. Existing notification commands stay in place. |
+| `~/.claude/CLAUDE.md` | Requests the same step counts from Claude Code. Skipped when it is the same file as `AGENTS.md`. |
+| `~/.claude/settings.json` | Adds one `Stop` hook for completion alerts. Your other settings and hooks stay in place. |
 
-Astra respects `XDG_CONFIG_HOME` and `CODEX_HOME`. Use the same values for installation and removal. Existing files edited by the installer get a one-time `.before-astra` backup. The installer refuses to overwrite an unfamiliar service unit.
+The Claude Code files are only touched when `~/.claude` exists. Astra respects `XDG_CONFIG_HOME`, `CODEX_HOME` and `CLAUDE_CONFIG_DIR`. Use the same values for installation and removal. Existing files edited by the installer get a one-time `.before-astra` backup. The installer refuses to overwrite an unfamiliar service unit.
 
 ## Manage or remove
 
@@ -77,7 +80,7 @@ If the preflight fails, check `hyprctl configerrors` and `systemctl --user is-ac
 ./install.sh --uninstall
 ```
 
-This stops and disables Astra, removes its unit and removes the original marked blocks. Manually edited blocks may need manual cleanup. Project files, backups and Codex sessions stay on disk.
+This stops and disables Astra, removes its unit, its Claude Code hook and the original marked blocks. Manually edited blocks may need manual cleanup. Project files, backups and chat sessions stay on disk.
 
 ## Hover controls
 
@@ -93,37 +96,57 @@ Changing the selected chat, turn or question clears the draft.
 
 For the English **Implement this plan?** menu in Codex CLI, Astra shows the tmux pane number and all three choices. Review the plan in that pane, select an option and press Answer. Clearing context starts a fresh thread. This feature uses the default local tmux server and checks the visible menu again before sending keys. Avoid typing in that pane while submitting. Copy mode, synchronized panes and unrecognized layouts are skipped. Use the terminal if the menu changes.
 
-Other controls require the running local Codex app-server daemon and the system Python websocket-client package.
+Other Codex controls require the running local Codex app-server daemon and the system Python websocket-client package.
 Actions use the local Unix socket with turn IDs. An inactive or independently running CLI session may be read-only.
-Messages and answers become part of the Codex conversation. Standard permission requests stay in Codex.
+Messages and answers become part of the conversation. Standard permission requests stay in Codex or Claude Code.
 Question titles and choices are visible in the expanded panel. Avoid sharing that area when working with sensitive information.
+
+### Claude Code
+
+Claude Code controls need the chat open in tmux. Astra types into that pane after checking that the chat, turn and visible screen still match. Outside tmux the card is read-only.
+
+- **Message** queues your text for the running turn. Astra refuses if the terminal has an unsent draft, and slash commands stay in the terminal.
+- **Questions** show their choices, and you can type your own answer. Questions that accept several choices stay in the terminal.
+- **Plans** show the choices from Claude's own menu. Type in the field to tell Claude what to change instead.
+- **Permission requests** appear as "Permission needed". Approve them in the terminal.
+- **Stop** presses Esc in the pane, which also dismisses an open question or permission request.
+
+<p align="center">
+  <img src="docs/claude-answer.gif" width="520" alt="A pending Claude Code question opens in Astra. Selecting Soft bell fills the answer field, then the demo confirms the simulated reply.">
+</p>
+
+| Plan ready | Permission needed |
+| :---: | :---: |
+| ![Claude's plan choices with a field to tell Claude what to change](docs/claude-plan.png) | ![An amber card saying Claude is waiting for approval in the terminal](docs/claude-permission.png) |
+
+Avoid typing in that pane while submitting. Copy mode, synchronized panes and unrecognized screens are refused. This was tested with the English menus of Claude Code 2.1.358, and a later version may need an update here.
 
 ## Activity
 
-| In progress | Complete |
-| :---: | :---: |
-| ![Two of five steps complete with the current task and next step visible](docs/progress.png) | ![All five steps complete with a summary and operation count](docs/complete.png) |
+| Codex in progress | Claude Code in progress | Complete |
+| :---: | :---: | :---: |
+| ![Two of five steps complete with the current task and next step visible](docs/progress.png) | ![Three of five steps complete in the Claude Code colors](docs/claude-progress.png) | ![All five steps complete with a summary and operation count](docs/complete.png) |
 
-The local reader follows Codex session JSONL files.
+The local reader follows Codex session files and Claude Code transcripts, both JSONL.
 Progress measures completed steps from visible milestone updates or a structured plan.
 Without a total, the spinner and elapsed time replace the percentage.
 The activity list uses completed operations and reported milestones. File counts only include explicit file-change events.
-Turn completion means Codex finished responding. It does not certify a successful build.
+Turn completion means the agent finished responding. It does not certify a successful build.
 Inactive turns expire after five minutes of silence, questions after two hours.
 Finished turns remain available for 15 seconds. Hover to keep a result open until the pointer leaves.
-The compact layer shrinks to 42 pixels tall. The working spinner uses the Codex asset provided by Omarchy. It turns once every nine seconds and tilts on new activity.
+The compact layer shrinks to 42 pixels tall. The working spinner uses the Codex asset provided by Omarchy. It turns once every nine seconds and tilts on new activity. The Claude icon pulls in its rays and splats back out instead.
 Astra listens for changes with Linux inotify, reconciles the session tree once per minute, and falls back to polling when watches are unavailable.
 
 Commentary, project names and brief completion text can be visible to anyone viewing the screen.
 Redaction is best effort. Pause Astra before sharing sensitive work.
 
-The activity bars show local operations in seven consecutive five-second windows, newest on the right. Four or more operations fill a bar. Blue means active, amber means input needed, pink means interrupted and mint means complete.
+The activity bars show local operations in seven consecutive five-second windows, newest on the right. Four or more operations fill a bar. Blue means active in Codex, warm white and terracotta mean active in Claude Code, amber means input needed, pink means interrupted and mint means complete.
 
-## Custom Codex alerts
+## Custom alerts
 
 Astra routes completion previews over local Quickshell IPC and ignores automatic chat titles. Focus checks suppress redundant alerts. Omarchy's Do Not Disturb setting applies to the hook when available. Other applications keep their normal notifications.
 
-- On desktops without Omarchy's Codex icon or Material Symbols Rounded, Astra uses text and symbol fallbacks.
+- On desktops without Omarchy's Codex and Claude icons or Material Symbols Rounded, Astra uses text and symbol fallbacks.
 - Optional `libnotify` provides `notify-send` for desktop alerts when Astra is unavailable. A notification daemon must be running.
 - The 35% chime plays only when `pw-play` and the local ChatGPT notification sound are available.
 - On legacy installations with a matching `~/.local/bin/codex-notify.before-astra` backup, uninstall restores the original hook if the symlink still points to this project.
@@ -134,6 +157,7 @@ Run these checks on a machine with the dependencies installed. The installer tes
 
 ```bash
 /usr/bin/python3 -B test.py
+/usr/bin/python3 -B test_claude.py
 /usr/bin/python3 -B test_notify.py
 /usr/bin/python3 -B test_install.py
 ```

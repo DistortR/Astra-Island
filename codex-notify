@@ -39,7 +39,7 @@ def desktop_is_focused(window):
     )
 
 
-def focused_tmux_codex(window):
+def focused_tmux_agent(window, agent):
     if str(window.get("class", "")).casefold() != "foot":
         return False
     try:
@@ -52,7 +52,7 @@ def focused_tmux_codex(window):
 
     for client in clients.splitlines():
         pid, _, command = client.partition(" ")
-        if command != "codex" or not pid.isdecimal():
+        if command != agent or not pid.isdecimal():
             continue
         try:
             stat = Path("/proc", pid, "stat").read_text()
@@ -63,7 +63,7 @@ def focused_tmux_codex(window):
     return False
 
 
-def suppress_notification():
+def suppress_notification(agent):
     pid = os.getppid()
     while pid > 1:
         process = Path("/proc") / str(pid)
@@ -88,16 +88,17 @@ def suppress_notification():
         ))
     except (subprocess.SubprocessError, ValueError, OSError):
         return False
-    return desktop_is_focused(window) or focused_tmux_codex(window)
+    return desktop_is_focused(window) or focused_tmux_agent(window, agent)
 
 
-def send_to_island(event):
+def send_to_island(event, agent):
     sys.dont_write_bytecode = True
     from watch import clean
     payload = {
-        "id": event.get("thread-id") or event.get("thread_id") or "codex-reply",
+        "agent": agent,
+        "id": event.get("thread-id") or event.get("thread_id") or agent + "-reply",
         "turn": event.get("turn-id") or event.get("turn_id"),
-        "project": clean(Path(event.get("cwd") or "").name)[:30] or "Codex",
+        "project": clean(Path(event.get("cwd") or "").name)[:30] or agent.title(),
         "body": clean(preview(event.get("last-assistant-message") or "")) or "Reply ready.",
     }
     try:
@@ -133,11 +134,12 @@ def notifications_enabled():
 
 event = json.loads(sys.argv[1])
 message = event.get("last-assistant-message") or ""
+agent = "claude" if event.get("agent") == "claude" else "codex"
 if (event.get("type") == "agent-turn-complete" and not is_title_update(message)
-        and not suppress_notification() and notifications_enabled()):
+        and not suppress_notification(agent) and notifications_enabled()):
     body = preview(message) or "Reply ready."
-    if not send_to_island(event) and os.access("/usr/bin/notify-send", os.X_OK):
-        subprocess.run(["/usr/bin/notify-send", "-a", "Codex", "Codex", html.escape(body)], check=True)
+    if not send_to_island(event, agent) and os.access("/usr/bin/notify-send", os.X_OK):
+        subprocess.run(["/usr/bin/notify-send", "-a", agent.title(), agent.title(), html.escape(body)], check=True)
     sound = "/usr/lib/chatgpt/resources/codex-notification.wav"
     if os.access("/usr/bin/pw-play", os.X_OK) and os.access(sound, os.R_OK):
         subprocess.run(["/usr/bin/pw-play", "--media-role", "Notification", "--volume", "0.35", sound], check=True)

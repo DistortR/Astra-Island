@@ -2,6 +2,7 @@
 """Install or remove only Astra's own unit and marked config blocks."""
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -12,15 +13,18 @@ home = Path.home()
 root = Path(__file__).resolve().parent
 config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
 codex = Path(os.environ.get("CODEX_HOME") or home / ".codex").resolve()
+claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude").resolve()
 unit = config / "systemd/user/astra-island.service"
 main = config / "hypr/hyprland.lua"
 look = main.with_name("looknfeel.lua")
 layer = look if main.is_file() and 'require("hypr.looknfeel")' in main.read_text() else main
 if look.is_file() and "-- Astra Island" in look.read_text():
     layer = look
-if any(ch in str(root) + str(codex) for ch in '\r\n"\\'):
+if any(ch in str(root) + str(codex) + str(claude) for ch in '\r\n"\\'):
     sys.exit("Choose a directory without double quotes, backslashes or newlines.")
 environment = "" if codex == home / ".codex" else f'Environment="CODEX_HOME={str(codex).replace("%","%%")}"\n'
+if claude != (home / ".claude").resolve():
+    environment += f'Environment="CLAUDE_CONFIG_DIR={str(claude).replace("%","%%")}"\n'
 exec_root = str(root).replace("%", "%%").replace("$", "$$")
 service = f"""[Unit]
 Description=Astra Island for Codex
@@ -51,6 +55,33 @@ For multi-step tasks, prefix visible progress updates with “2/5 · Testing —
 <!-- End Astra Island -->
 """
 }
+# Shared instruction files, such as Omarchy's, already have the block by the time this one is read.
+if claude.is_dir():
+    blocks[claude / "CLAUDE.md"] = blocks[codex / "AGENTS.md"]
+claude_settings = claude / "settings.json"
+claude_hook = {"type": "command", "command": "/usr/bin/python3 " + shlex.quote(str(root / "claude-notify")),
+               "async": True, "timeout": 15}
+
+
+def hooked(text, add):
+    """Claude's settings with Astra's Stop hook added or removed, and everything else kept."""
+    data = json.loads(text or "{}")
+    if not isinstance(data, dict) or not isinstance(data.get("hooks", {}), dict) \
+            or not isinstance(data.get("hooks", {}).get("Stop", []), list):
+        raise ValueError("unexpected hooks layout")
+    entry = {"hooks": [claude_hook]}
+    stop = data.get("hooks", {}).get("Stop", [])
+    if add == (entry in stop):
+        return text
+    if add:
+        data.setdefault("hooks", {}).setdefault("Stop", []).append(entry)
+    else:
+        stop.remove(entry)
+        if not stop:
+            del data["hooks"]["Stop"]
+        if not data["hooks"]:
+            del data["hooks"]
+    return json.dumps(data, indent=2, ensure_ascii=False) + ("\n" if text.endswith("\n") or not text else "")
 
 
 def run(*args):
@@ -70,7 +101,8 @@ hook = home / ".local/bin/codex-notify"
 backup = hook.with_name("codex-notify.before-astra")
 target = root / "codex-notify"
 if not remove:
-    for name in ("shell.qml", "Island.qml", "Composer.qml", "Spark.qml", "watch.py", "plan_menu.py", "control.py", "codex-notify"):
+    for name in ("shell.qml", "Island.qml", "Composer.qml", "Spark.qml", "watch.py", "plan_menu.py", "control.py", "codex-notify",
+                 "claude_feed.py", "claude_control.py", "claude-notify"):
         if not (root / name).is_file():
             sys.exit(f"Missing {name}. Install from the complete Astra Island folder.")
     if not main.is_file():
@@ -81,12 +113,18 @@ if not remove:
         settings = tomllib.loads(old_config)
     except tomllib.TOMLDecodeError as error:
         sys.exit(f"Cannot read {notify_config}: {error}")
+    if claude.is_dir():
+        try:
+            hooked(claude_settings.read_text() if claude_settings.exists() else "", True)
+        except ValueError as error:
+            sys.exit(f"Cannot read {claude_settings}: {error}")
     print(f"Layer rule: {layer}\nProgress instructions: {codex / 'AGENTS.md'}\nUser service: {unit}")
     if "notify" not in settings:
         blocks[notify_config] = notify_block
         print(f"Adding the Astra notification hook to {notify_config}")
     else:
         print("Keeping the current Codex notify setting.")
+    print(f"Adding the Astra Stop hook to {claude_settings}" if claude.is_dir() else "Claude Code not found, skipping its hook.")
     if sys.argv[1:] == ["check"]:
         print("Preflight passed. No changes made.")
         sys.exit(0)
@@ -119,6 +157,17 @@ for path, block in blocks.items():
                 path.write_text(old)
                 run("hyprctl", "reload")
                 raise
+if claude.is_dir() and (claude_settings.exists() or not remove):
+    old = claude_settings.read_text() if claude_settings.exists() else ""
+    try:
+        new = hooked(old, not remove)
+    except ValueError as error:
+        sys.exit(f"Cannot read {claude_settings}: {error}")
+    if old != new:
+        file_backup = claude_settings.with_name(claude_settings.name + ".before-astra")
+        if not remove and old and not file_backup.exists():
+            shutil.copy2(claude_settings, file_backup)
+        claude_settings.write_text(new)
 # Only replace the known custom hook. Leave independently edited versions alone.
 if remove and hook.is_symlink() and hook.readlink() == target and backup.is_file():
     restore = hook.with_suffix(".restore-astra")

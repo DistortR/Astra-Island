@@ -1,4 +1,4 @@
-"""Read-only local Codex activity feed. Only UI snapshots cross stdout."""
+"""Read-only local Codex and Claude Code activity feed. Only UI snapshots cross stdout."""
 import json
 import plan_menu
 import os
@@ -40,6 +40,8 @@ def activity(item):
 
 
 class Session:
+    agent = "codex"
+
     def __init__(self):
         self.offset = self.updated = 0
         self.id = self.parent = self.project = ""
@@ -57,10 +59,43 @@ class Session:
                 self.offset += len(raw)
                 try:
                     row = json.loads(raw)
-                    if row.get("type") in ("session_meta", "event_msg", "response_item"):
-                        self.event(row["type"], row["payload"], datetime.fromisoformat(row["timestamp"]).timestamp())
+                    self.row(row)
                 except (ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError):
                     continue
+
+    def row(self, row):
+        if row.get("type") in ("session_meta", "event_msg", "response_item"):
+            self.event(row["type"], row["payload"], datetime.fromisoformat(row["timestamp"]).timestamp())
+
+    def begin(self, turn, now):
+        self.turn = turn
+        self.start = now
+        self.end = 0
+        self.state = "active"
+        self.note = self.title = self.last = ""
+        self.count = self.total = self.ops = 0
+        self.milestones = []
+        self.recent = []
+        self.plan, self.history, self.questions, self.files = [], [], {}, set()
+        self.updated = now
+
+    def commentary(self, text):
+        match = MARK.match(text)
+        if match and 0 <= int(match[1]) <= int(match[2]) and int(match[2]):
+            if self.title and int(match[1]) > self.count:
+                self.milestones = (self.milestones + [self.title])[-2:]
+            self.count, self.total = int(match[1]), int(match[2])
+            self.title = clean(re.split(r" — |[.!?] ", match[3])[0])[:80]
+            text = text.split(" — ", 1)[-1] if " — " in text else text[match.end(2)+2:].strip()
+        self.note = clean(text)
+        self.last = ""
+
+    def operation(self, label, now):
+        self.last = label
+        self.ops += 1
+        self.recent = [t for t in self.recent if now - t < 35] + [now]
+        if not self.history or self.history[-1] != label:
+            self.history = (self.history + [label])[-3:]
 
     def event(self, kind, p, now):
         if kind == "session_meta":
@@ -75,16 +110,7 @@ class Session:
             return
         typ = p.get("type")
         if kind == "event_msg" and typ in ("task_started", "turn_started"):
-            self.turn = p.get("turn_id")
-            self.start = now
-            self.end = 0
-            self.state = "active"
-            self.note = self.title = self.last = ""
-            self.count = self.total = self.ops = 0
-            self.milestones = []
-            self.recent = []
-            self.plan, self.history, self.questions, self.files = [], [], {}, set()
-            self.updated = now
+            self.begin(p.get("turn_id"), now)
             return
         if not self.turn or self.end or p.get("turn_id", self.turn) != self.turn:
             return
@@ -125,23 +151,12 @@ class Session:
                     self.questions[(item["id"], i)] = q
                 if item.get("phase") == "commentary":
                     text = " ".join(c.get("text", "") for c in item["content"]).strip()
-                    match = MARK.match(text)
-                    if match and 0 <= int(match[1]) <= int(match[2]) and int(match[2]):
-                        if self.title and int(match[1]) > self.count:
-                            self.milestones = (self.milestones + [self.title])[-2:]
-                        self.count, self.total = int(match[1]), int(match[2])
-                        self.title = clean(re.split(r" — |[.!?] ", match[3])[0])[:80]
-                        text = text.split(" — ", 1)[-1] if " — " in text else text[match.end(2)+2:].strip()
-                    self.note = clean(text)
-                    self.last = ""
+                    self.commentary(text)
             elif name in LABELS:
                 self.last = activity(item)
                 if name == "FileChange" and item.get("status") != "failed":
                     self.files.update(c["path"] for c in item.get("changes", []))
-                self.ops += 1
-                self.recent = [t for t in self.recent if now - t < 35] + [now]
-                if not self.history or self.history[-1] != self.last:
-                    self.history = (self.history + [self.last])[-3:]
+                self.operation(self.last, now)
 
     def snapshot(self, now):
         if not self.turn or self.hidden or not self.id or now - self.updated > 7200:
@@ -162,7 +177,7 @@ class Session:
                 pulse[6 - int(age // 5)] += 1
         questions = [dict(key=list(key), title=q.get("title", ""), options=q.get("options") or [])
                      for key, q in self.questions.items()]
-        return dict(turn=self.turn, questions=questions, pulse=pulse, id=self.id, project=self.project, state=state, start=self.start, end=self.end,
+        return dict(agent=self.agent, turn=self.turn, questions=questions, pulse=pulse, id=self.id, project=self.project, state=state, start=self.start, end=self.end,
                     title=title or self.title or self.last or "Working", note=self.note,
                     count=self.count, total=self.total, ops=self.ops, files=len(self.files),
                     history=self.history, milestones=self.milestones, plan=self.plan, agents=0)
@@ -177,7 +192,11 @@ def snapshots(sessions, now):
     return sorted(cards.values(), key=lambda c: (bool(c["end"]), -c["start"]))
 
 
-def changes(root):
+def codex_log(name):
+    return name.startswith("rollout-") and name.endswith(".jsonl")
+
+
+def changes(*roots, wanted=codex_log):
     """Yield paths on writes, with timed wakeups for UI expiry and a rescan on gaps."""
     import ctypes
     import select
@@ -192,16 +211,16 @@ def changes(root):
         dirs = {}
         try:
             paths = set()
-            for directory, _, names in os.walk(root):
+            for directory, _, names in (entry for root in roots for entry in os.walk(root)):
                 wd = libc.inotify_add_watch(fd, os.fsencode(directory), mask)
                 if wd < 0:
                     dirs.clear()
                     break
                 dirs[wd] = Path(directory)
                 paths.update(dirs[wd]/name for name in names
-                             if name.startswith("rollout-") and name.endswith(".jsonl"))
+                             if wanted(name))
             if not dirs:
-                yield set(root.rglob("rollout-*.jsonl"))
+                yield {path for root in roots for path in root.rglob("*.jsonl") if wanted(path.name)}
                 time.sleep(1)
                 continue
             rescan = time.monotonic() + 60
@@ -224,7 +243,7 @@ def changes(root):
                         break  # Overflow, invalidated watch or a new day directory.
                     name = os.fsdecode(data[pos:pos+size].rstrip(b"\0"))
                     pos += size
-                    if name.startswith("rollout-") and name.endswith(".jsonl"):
+                    if wanted(name):
                         paths.add(dirs[wd]/name)
                 else:
                     continue
@@ -235,25 +254,32 @@ def changes(root):
 
 
 def main():
+    import claude_control
+    import claude_feed
+
     sessions, previous = {}, None
     plans, next_check = [], 0
-    feed = changes(ROOT)
+    feed = changes(ROOT, claude_feed.ROOT, wanted=lambda name: name.endswith(".jsonl"))
     paths = next(feed)
     while True:
         now = time.time()
         for path in paths:
+            claude = path.is_relative_to(claude_feed.ROOT)
+            if not claude and not codex_log(path.name):
+                continue
             try:
                 info = path.stat()
                 if now - info.st_mtime > 7200 or path.is_symlink():
                     sessions.pop(path, None)
                 elif path not in sessions or sessions[path].offset != info.st_size:
-                    sessions.setdefault(path, Session()).read(path)
+                    sessions.setdefault(path, claude_feed.ClaudeSession() if claude else Session()).read(path)
             except OSError:
                 sessions.pop(path, None)
         if time.monotonic() >= next_check:
             plans = list(plan_menu.cards())
             next_check = time.monotonic() + 1.5
         cards = plans + snapshots(sessions.values(), now)
+        claude_control.overlay(cards, sessions.values())
         if cards != previous:
             print(json.dumps(cards), flush=True)
             previous = cards

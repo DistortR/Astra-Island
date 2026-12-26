@@ -61,7 +61,7 @@ def menus():
 
 def cards():
     for pane, token, selected in menus():
-        yield dict(id="plan:"+pane, turn=token, project="tmux "+pane, state="ask",
+        yield dict(agent="codex", id="plan:"+pane, turn=token, project="tmux "+pane, state="ask",
                    start=0, end=0, title=TITLE, planMenu=True,
                    note="Review the plan in tmux pane "+pane+" before choosing. Clearing context starts a fresh thread.",
                    questions=[dict(key=[pane, selected], title="Choose how to continue", options=OPTIONS)])

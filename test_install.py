@@ -1,4 +1,5 @@
 """Run the installer with temporary homes and no real desktop commands."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -17,10 +18,13 @@ def exercise(home, omarchy):
     layer = hypr / "looknfeel.lua" if omarchy else main
     agents = codex / "AGENTS.md"
     settings = codex / "config.toml"
+    claude = home / (".claude" if omarchy else "custom claude")
+    claude_settings = claude / "settings.json"
     env = dict(HOME=str(home), PATH=f"{home}:/usr/bin", WAYLAND_DISPLAY="test",
                HYPRLAND_INSTANCE_SIGNATURE="test")
     if not omarchy:
         env["CODEX_HOME"] = str(codex)
+        env["CLAUDE_CONFIG_DIR"] = str(claude)
     for name in ("systemctl", "hyprctl"):
         command = home / name
         command.write_text("#!/bin/sh\nexit 0\n")
@@ -47,7 +51,20 @@ def exercise(home, omarchy):
     assert layer.read_text() == "-- My desktop\n" and not unit.exists()
     settings.write_text(('notify = ["my-command"]\n' if omarchy else '') + '[features]\n')
     agents.write_text("My preferences")
-    original = {p: p.read_text() for p in (layer, agents, settings, main)}
+    claude.mkdir()
+    claude_settings.write_text("{broken")
+    run(success=False)
+    assert layer.read_text() == "-- My desktop\n" and not unit.exists()
+    mine = {"model": "opus", "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "mine"}]}]}}
+    if not omarchy:
+        mine["hooks"]["Stop"] = [{"hooks": [{"type": "command", "command": "ding"}]}]
+    claude_settings.write_text(json.dumps(mine, indent=2) + "\n")
+    instructions = claude / "CLAUDE.md"
+    if omarchy:
+        instructions.symlink_to(agents)
+    else:
+        instructions.write_text("My Claude preferences")
+    original = {p: p.read_text() for p in (layer, agents, settings, main, claude_settings, instructions)}
     backups = set(home.rglob("*.before-astra"))
     run("--check")
     assert not unit.exists() and backups == set(home.rglob("*.before-astra"))
@@ -58,7 +75,13 @@ def exercise(home, omarchy):
     assert layer.with_name(layer.name + ".before-astra").read_text() == original[layer]
     notify = tomllib.loads(installed[settings])["notify"]
     assert notify == (["my-command"] if omarchy else ["/usr/bin/python3", str(installer.with_name("codex-notify"))])
+    hooks = json.loads(installed[claude_settings])["hooks"]
+    assert hooks["SessionStart"] == mine["hooks"]["SessionStart"]
+    assert hooks["Stop"][:-1] == mine["hooks"].get("Stop", [])
+    assert str(installer.with_name("claude-notify")) in hooks["Stop"][-1]["hooks"][0]["command"]
+    assert installed[instructions].count("<!-- Astra Island -->") == 1
     if not omarchy:
+        assert f'Environment="CLAUDE_CONFIG_DIR={claude}"' in installed[unit]
         assert f'Environment="CODEX_HOME={codex}"' in installed[unit]
     run()
     assert all(p.read_text() == text for p, text in installed.items())

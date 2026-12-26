@@ -53,6 +53,12 @@ def dispatch(request, call):
 
 
 def send(request):
+    if request.get("agent") == "claude":
+        import claude_control
+        try:
+            return claude_control.send(request)
+        except claude_control.Refused as exc:
+            raise Rejected(str(exc)) from None
     if request["action"] == "plan":
         if not plan_menu.answer(request):
             raise Rejected("Plan menu changed. Check the terminal.")
@@ -90,6 +96,6 @@ if __name__ == "__main__":
     except Rejected as exc:
         print(json.dumps(dict(ok=False, message=str(exc))))
     except Exception:
-        print(json.dumps(dict(ok=False, message="No confirmation. Check Codex before retrying.")))
+        print(json.dumps(dict(ok=False, message="No confirmation. Check the chat before retrying.")))
     else:
         print(json.dumps(dict(ok=True, message=result)))

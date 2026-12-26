@@ -14,6 +14,10 @@ Item {
     readonly property string destination: JSON.stringify([card?.id, card?.turn, question?.key, demo])
     readonly property bool typing: field.activeFocus
     readonly property bool planMenu: !!card?.planMenu
+    readonly property string agentName: card?.agent === "claude" ? "Claude" : "Codex"
+    // Claude chats outside tmux, and prompts Astra does not answer, stay in the terminal.
+    readonly property bool readOnly: card?.control === false
+    readonly property bool terminalOnly: readOnly || (card?.agent === "claude" && card.state === "ask" && !question)
     readonly property bool answering: !!question && !chatMode
     signal dismiss()
     property bool chatMode: false
@@ -58,9 +62,10 @@ Item {
             finish(true, "Demo only · " + (stop ? "Stop" : answering ? "Answer" : "Message") + " simulated")
             return
         }
-        if (!card.turn || (planMenu && (stop || !question.options.includes(text)))) return
+        if (!card.turn || readOnly || (terminalOnly && !stop)) return
+        if (planMenu && (stop || (!question.other && !question.options.includes(text)))) return
         sending = kind
-        pending = JSON.stringify({thread:card.id, turn:card.turn, action:kind,
+        pending = JSON.stringify({agent:card.agent, thread:card.id, turn:card.turn, action:kind,
                                   key:question?.key, text:stop ? "" : text})
         feedback = ""
         action.running = true
@@ -89,7 +94,7 @@ Item {
                 box.finish(response.ok, response.message)
             }
         }
-        onExited: if (box.pending) box.finish(false, "No confirmation. Check Codex before retrying.")
+        onExited: if (box.pending) box.finish(false, "No confirmation. Check " + box.agentName + " before retrying.")
     }
 
     component Chip: C.Button {
@@ -161,12 +166,13 @@ Item {
         C.TextField {
             id: field
             Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredHeight: 37
-            readOnly: box.planMenu
-            enabled: !box.busy && box.acknowledged !== "stop" && !(box.answering && box.acknowledged)
+            readOnly: box.planMenu && !box.question?.other
+            enabled: !box.busy && !box.terminalOnly && box.acknowledged !== "stop" && !(box.answering && box.acknowledged)
             maximumLength: 8000
             font.family: "Adwaita Sans"; font.pixelSize: 14
             color: "#ffffff"; leftPadding: 12; rightPadding: 8
-            placeholderText: box.planMenu ? "Select an option above…" : box.answering ? "Choose or type an answer…" : "Message this chat…"
+            placeholderText: box.readOnly ? "Open this chat in tmux to reply here" : box.terminalOnly ? "Answer in the terminal" :
+                box.question?.other ? box.question.other : box.planMenu ? "Select an option above…" : box.answering ? "Choose or type an answer…" : "Message this chat…"
             placeholderTextColor: "#b5bfca"
             selectionColor: "#69569e"
             background: Rectangle {
@@ -186,7 +192,7 @@ Item {
             visible: !box.planMenu
             text: box.confirmStop ? "Confirm stop" : "■  Stop"
             ink: "#ff91a3"
-            enabled: !box.busy && box.acknowledged !== "stop"
+            enabled: !box.busy && !box.readOnly && box.acknowledged !== "stop"
             onClicked: box.submit(true)
         }
     }
@@ -198,12 +204,13 @@ Item {
             font.family: "Adwaita Sans"; font.pixelSize: 12
             color: box.confirmStop || (box.failed && box.feedback) ? "#ff95a6" : box.feedback ? "#83edbb" : "#ccd2dc"
             textFormat: Text.PlainText; elide: Text.ElideRight
-            text: box.busy ? "Contacting Codex…" : box.confirmStop ? "Stop the current turn?" :
+            text: box.busy ? "Contacting " + box.agentName + "…" : box.confirmStop ? "Stop the current turn?" :
                   box.feedback || (box.acknowledged === "stop" ? "Stop requested" : box.answering && box.acknowledged === "answer" ? "Answer sent" : box.demo ? "Preview · actions are simulated" :
-                  box.answering ? "Review your answer before sending" : "Enter to send  ·  Esc to close")
+                  box.answering ? "Review your answer before sending" : box.terminalOnly ? "Esc to close" : "Enter to send  ·  Esc to close")
         }
         Chip {
-            visible: !!box.question && !box.planMenu
+            // Claude pauses on its question, so there is no running turn to message.
+            visible: !!box.question && !box.planMenu && card?.agent !== "claude"
             enabled: !box.busy && !field.text
             text: box.answering ? "Message instead" : "Back to question"
             implicitHeight: 25

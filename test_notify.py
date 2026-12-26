@@ -1,4 +1,5 @@
 """Exercise the hook without sending a chat, sound or desktop popup."""
+import io
 import json
 from pathlib import Path
 import runpy
@@ -20,6 +21,7 @@ def exercise(dnd="off", online=True, focused=False, event=sample, omarchy=True):
         if name == "qs":
             data = json.loads(cmd[-1])
             assert data["id"] == sample["thread-id"] and data["turn"] == sample["turn-id"]
+            assert data["agent"] == event.get("agent", "codex")
             assert "exampleSecret" not in data["body"] and data["project"] == "Example"
             if "--live" in args:
                 return real(cmd, **kwargs)
@@ -45,4 +47,11 @@ if "--live" not in args:
     assert exercise(omarchy=False) == ["qs"]
     assert exercise(dnd="on") == ["omarchy-shell"]
     assert exercise(focused=True) == []
+    assert exercise(event=sample | {"agent": "claude"}) == ["omarchy-shell","qs","pw-play"]
+    with patch("sys.stdin", io.StringIO(json.dumps({"hook_event_name":"Stop", "session_id":"s", "prompt_id":"p",
+            "cwd":"/tmp/Example", "last_assistant_message":"x"*200000}))), patch("subprocess.run") as handed:
+        runpy.run_path(str(hook.with_name("claude-notify")), run_name="__main__")
+    passed = json.loads(handed.call_args.args[0][2])
+    assert passed["agent"] == "claude" and (passed["thread-id"], passed["turn-id"]) == ("s", "p")
+    assert len(passed["last-assistant-message"]) == 4000
 print("Notification checks passed")
