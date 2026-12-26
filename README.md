@@ -148,7 +148,7 @@ Astra routes completion previews over local Quickshell IPC and ignores automatic
 
 - On desktops without Omarchy's Codex and Claude icons or Material Symbols Rounded, Astra uses text and symbol fallbacks.
 - Optional `libnotify` provides `notify-send` for desktop alerts when Astra is unavailable. A notification daemon must be running.
-- The 35% chime plays only when `pw-play` and the local ChatGPT notification sound are available.
+- Claude Code alerts play `claude-done.wav`, an original chime made for Astra. Codex alerts use the local ChatGPT notification sound when it is available. Both play at 35% and need `pw-play`.
 - On legacy installations with a matching `~/.local/bin/codex-notify.before-astra` backup, uninstall restores the original hook if the symlink still points to this project.
 
 ## Tests

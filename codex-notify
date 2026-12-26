@@ -39,38 +39,47 @@ def desktop_is_focused(window):
     )
 
 
-def focused_tmux_agent(window, agent):
+def ancestors(pid):
+    """This process and every parent, so a shell between the terminal and tmux does not matter."""
+    pid = int(pid)
+    while pid > 1:
+        yield pid
+        try:
+            pid = int(Path("/proc", str(pid), "stat").read_text().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return
+
+
+def focused_terminal_agent(window, agent):
     if str(window.get("class", "")).casefold() != "foot":
         return False
+    # Claude runs its hook inside the chat's own pane, so another chat in front does not count.
+    # Codex can send this from a shared daemon, so there only the program in front is known.
+    pane = os.environ.get("TMUX_PANE") if agent == "claude" else None
+    if agent == "claude" and not pane:
+        return window.get("pid") in ancestors(os.getppid())
     try:
         clients = subprocess.check_output(
-            ["/usr/bin/tmux", "list-clients", "-F", "#{client_pid} #{pane_current_command}"],
+            ["/usr/bin/tmux", "list-clients", "-F", "#{client_pid} #{pane_id} #{pane_current_command}"],
             stderr=subprocess.DEVNULL, text=True, timeout=2,
         )
     except (subprocess.SubprocessError, OSError):
         return False
 
     for client in clients.splitlines():
-        pid, _, command = client.partition(" ")
-        if command != agent or not pid.isdecimal():
+        pid, shown, command = (client.split(" ", 2) + ["", ""])[:3]
+        if command != agent or not pid.isdecimal() or (pane and shown != pane):
             continue
-        try:
-            stat = Path("/proc", pid, "stat").read_text()
-        except OSError:
-            continue
-        if int(stat.rsplit(")", 1)[1].split()[1]) == window.get("pid"):
+        if window.get("pid") in ancestors(pid):
             return True
     return False
 
 
 def suppress_notification(agent):
-    pid = os.getppid()
-    while pid > 1:
-        process = Path("/proc") / str(pid)
+    for pid in ancestors(os.getppid()):
         try:
-            if process.joinpath("exe").readlink() == Path("/usr/lib/chatgpt/ChatGPT"):
+            if Path("/proc", str(pid), "exe").readlink() == Path("/usr/lib/chatgpt/ChatGPT"):
                 return True  # The desktop app handles its own focus-aware notifications.
-            pid = int(process.joinpath("stat").read_text().rsplit(")", 1)[1].split()[1])
         except OSError:
             break
 
@@ -88,7 +97,7 @@ def suppress_notification(agent):
         ))
     except (subprocess.SubprocessError, ValueError, OSError):
         return False
-    return desktop_is_focused(window) or focused_tmux_agent(window, agent)
+    return desktop_is_focused(window) or focused_terminal_agent(window, agent)
 
 
 def send_to_island(event, agent):
@@ -140,6 +149,7 @@ if (event.get("type") == "agent-turn-complete" and not is_title_update(message)
     body = preview(message) or "Reply ready."
     if not send_to_island(event, agent) and os.access("/usr/bin/notify-send", os.X_OK):
         subprocess.run(["/usr/bin/notify-send", "-a", agent.title(), agent.title(), html.escape(body)], check=True)
-    sound = "/usr/lib/chatgpt/resources/codex-notification.wav"
+    sound = (str(Path(__file__).resolve().with_name("claude-done.wav")) if agent == "claude"
+             else "/usr/lib/chatgpt/resources/codex-notification.wav")
     if os.access("/usr/bin/pw-play", os.X_OK) and os.access(sound, os.R_OK):
         subprocess.run(["/usr/bin/pw-play", "--media-role", "Notification", "--volume", "0.35", sound], check=True)

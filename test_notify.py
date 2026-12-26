@@ -1,6 +1,7 @@
 """Exercise the hook without sending a chat, sound or desktop popup."""
 import io
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -13,7 +14,7 @@ sample = {"type":"agent-turn-complete","thread-id":"test-session","turn-id":"tes
 real = subprocess.run
 
 
-def exercise(dnd="off", online=True, focused=False, event=sample, omarchy=True):
+def exercise(dnd="off", online=True, focused=False, event=sample, omarchy=True, terminal=None, pane="%1"):
     calls = []
     def stub(cmd, **kwargs):
         name = Path(cmd[0]).name
@@ -28,9 +29,12 @@ def exercise(dnd="off", online=True, focused=False, event=sample, omarchy=True):
             return subprocess.CompletedProcess(cmd, 0 if online else 1, "handled\n" if online else "")
         if name == "pw-play":
             assert "0.35" in cmd
+            assert Path(cmd[-1]).name == ("claude-done.wav" if event.get("agent") == "claude" else "codex-notification.wav")
         return subprocess.CompletedProcess(cmd, 0, dnd)
     with patch.object(sys,"argv",[str(hook),json.dumps(event)]), patch("os.getppid",return_value=1), \
-         patch("subprocess.check_output",side_effect=[b"[]",json.dumps({"class":"ChatGPT" if focused else "example"})]), \
+         patch("subprocess.check_output",side_effect=[b"[]",json.dumps(terminal[0] if terminal else {"class":"ChatGPT" if focused else "example"}),
+                                                  terminal[1] if terminal else ""]), \
+         patch.dict(os.environ, {"TMUX_PANE": pane}), \
          patch("os.access", return_value=omarchy), patch("subprocess.run",side_effect=stub):
         runpy.run_path(str(hook),run_name="__main__")
     return calls
@@ -47,6 +51,17 @@ if "--live" not in args:
     assert exercise(omarchy=False) == ["qs"]
     assert exercise(dnd="on") == ["omarchy-shell"]
     assert exercise(focused=True) == []
+    # This test's grandparent stands in for the terminal, with a shell between it and tmux.
+    claude, alert = sample | {"agent": "claude"}, ["omarchy-shell","qs","pw-play"]
+    grandparent = int(Path("/proc", str(os.getppid()), "stat").read_text().rsplit(")", 1)[1].split()[1])
+    foot = {"class":"foot", "pid":grandparent}
+    client = f"{os.getpid()} %1 "
+    assert exercise(event=claude, terminal=(foot, client + "claude")) == []
+    assert exercise(terminal=(foot, client + "codex")) == exercise(terminal=(foot, client + "codex"), pane="%9") == []
+    assert exercise(event=claude, terminal=(foot, client + "claude"), pane="%2") == alert
+    assert exercise(event=claude, terminal=(foot, client + "nvim")) == alert
+    assert exercise(event=claude, terminal=({"class":"foot", "pid":-1}, client + "claude")) == alert
+    assert exercise(event=claude, terminal=({"class":"firefox", "pid":grandparent}, client + "claude")) == alert
     assert exercise(event=sample | {"agent": "claude"}) == ["omarchy-shell","qs","pw-play"]
     with patch("sys.stdin", io.StringIO(json.dumps({"hook_event_name":"Stop", "session_id":"s", "prompt_id":"p",
             "cwd":"/tmp/Example", "last_assistant_message":"x"*200000}))), patch("subprocess.run") as handed:
