@@ -83,25 +83,25 @@ ShellRoot {
     function examples() {
         const n = app.scene
         const now = Date.now()/1000
-        const sample = {agent:"codex", id:"demo", project:"Demo · Lupa", state:"active", start:now-154, end:0,
-            title:"Refining the hover animation", note:"The panel follows your focus across both displays. I’m tuning the spring so the text settles as the glass expands.",
+        const sample = {agent:"codex", model:"GPT 6.2 Sol", id:"demo", project:"Lupa", state:"active", start:now-154, end:0,
+            title:"Tuning the animation", note:"The panel follows your focus across both displays. I’m tuning the spring so the text settles as the glass expands.",
             count:2, total:5, pulse:[1,0,3,1,2,4,1], ops:12, files:3, agents:0,
             plan:["Read desktop settings","Connect the live feed","Tune the animation","Check both displays","Verify startup"], history:[]}
-        const other = Object.assign({},sample,{id:"other", project:"Demo · Atlas", title:"Checking the test suite",
+        const other = Object.assign({},sample,{id:"other", project:"Atlas", title:"Checking the test suite",
             pulse:[0,2,1,0,2,1,3],count:0,total:0,plan:[],history:["Reading files","Running tests"],note:"The first checks passed. I’m waiting for the integration tests."})
         if (n === 0) return [other]
         if (n === 1) return [sample, other]
         if (n === 2) return [Object.assign({},sample,{state:"ask", questions:[{key:["demo",0],title:"Which accent should I try next?",options:["Violet glow", "Ocean blue", "Mint green"]}], title:"Awaiting input · 1", note:"There’s a question waiting for you in Codex."})]
         if (n === 3) return [Object.assign({},sample,{state:"stopped", title:"Turn interrupted",end:now, note:"Work stopped before verification."})]
-        return [Object.assign({},sample,{state:"done", title:"Turn complete",count:5,end:now,note:"The island is ready. Both displays passed the layout check."})]
+        return [Object.assign({},sample,{state:"done", title:"Turn complete",count:5,end:now,note:"Lupa is ready. Both displays passed the layout check."})]
     }
     function claudeExamples() {
         const now = Date.now()/1000
-        const sample = {agent:"claude", id:"demo", project:"Demo · Comet", state:"active", start:now-154, end:0,
+        const sample = {agent:"claude", model:"Opus 5.6", id:"demo", project:"Comet", state:"active", start:now-154, end:0,
             title:"Polishing the colors", note:"Warm white marks live work and terracotta stays with the icon. I’m checking both against your wallpaper.",
             count:3, total:5, pulse:[1,0,3,1,2,4,1], ops:14, files:4, agents:2,
             plan:["Read the transcripts","Connect the live feed","Draw the splat icon","Polish the colors","Verify every card"], history:[], questions:[]}
-        const other = Object.assign({},sample,{id:"other", project:"Demo · Harbor", title:"Running tests",
+        const other = Object.assign({},sample,{id:"other", project:"Harbor", title:"Running tests",
             pulse:[0,2,1,0,2,1,3],count:0,total:0,agents:0,plan:[],history:["Reading files","Editing files","Running tests"],note:"The first checks passed. I’m waiting for the rest."})
         const ask = Object.assign({},sample,{state:"ask"})
         return [
