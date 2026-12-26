@@ -83,7 +83,7 @@ ShellRoot {
     function examples() {
         const n = app.scene
         const now = Date.now()/1000
-        const sample = {agent:"codex", id:"demo", project:"Demo · Astra", state:"active", start:now-154, end:0,
+        const sample = {agent:"codex", id:"demo", project:"Demo · Lupa", state:"active", start:now-154, end:0,
             title:"Refining the hover animation", note:"The panel follows your focus across both displays. I’m tuning the spring so the text settles as the glass expands.",
             count:2, total:5, pulse:[1,0,3,1,2,4,1], ops:12, files:3, agents:0,
             plan:["Read desktop settings","Connect the live feed","Tune the animation","Check both displays","Verify startup"], history:[]}
@@ -125,7 +125,7 @@ ShellRoot {
         cycle.restart()
     }
     IpcHandler {
-        target: "astra"
+        target: "lupa"
         function notify(payload: string): string { return app.notifyReply(payload) }
         function demo(): void { app.play(false) }
         function demoClaude(): void { app.play(true) }
@@ -189,7 +189,7 @@ ShellRoot {
                 t.workspace && t.workspace.id === monitor?.activeWorkspace?.id
                 && (t.lastIpcObject?.fullscreen ?? 0) >= 2)
             visible: !!app.current && !!monitor && monitor === Hyprland.focusedMonitor && !covered
-            WlrLayershell.namespace: "astra-island"
+            WlrLayershell.namespace: "lupa"
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.keyboardFocus: pill.expanded && !app.current?.end ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
             exclusionMode: ExclusionMode.Normal

@@ -13,7 +13,7 @@ def exercise(home, omarchy):
     config = home / ".config"
     codex = home / (".codex" if omarchy else "custom codex")
     hypr = config / "hypr"
-    unit = config / "systemd/user/astra-island.service"
+    unit = config / "systemd/user/lupa.service"
     main = hypr / "hyprland.lua"
     layer = hypr / "looknfeel.lua" if omarchy else main
     agents = codex / "AGENTS.md"
@@ -65,21 +65,21 @@ def exercise(home, omarchy):
     else:
         instructions.write_text("My Claude preferences")
     original = {p: p.read_text() for p in (layer, agents, settings, main, claude_settings, instructions)}
-    backups = set(home.rglob("*.before-astra"))
+    backups = set(home.rglob("*.before-lupa"))
     run("--check")
-    assert not unit.exists() and backups == set(home.rglob("*.before-astra"))
+    assert not unit.exists() and backups == set(home.rglob("*.before-lupa"))
     assert all(p.read_text() == text for p, text in original.items())
     run()
     installed = {p: p.read_text() for p in (*original, unit)}
-    assert installed[layer].count("-- Astra Island") == installed[agents].count("<!-- Astra Island -->") == 1
-    assert layer.with_name(layer.name + ".before-astra").read_text() == original[layer]
+    assert installed[layer].count("-- Lupa") == installed[agents].count("<!-- Lupa -->") == 1
+    assert layer.with_name(layer.name + ".before-lupa").read_text() == original[layer]
     notify = tomllib.loads(installed[settings])["notify"]
     assert notify == (["my-command"] if omarchy else ["/usr/bin/python3", str(installer.with_name("codex-notify"))])
     hooks = json.loads(installed[claude_settings])["hooks"]
     assert hooks["SessionStart"] == mine["hooks"]["SessionStart"]
     assert hooks["Stop"][:-1] == mine["hooks"].get("Stop", [])
     assert str(installer.with_name("claude-notify")) in hooks["Stop"][-1]["hooks"][0]["command"]
-    assert installed[instructions].count("<!-- Astra Island -->") == 1
+    assert installed[instructions].count("<!-- Lupa -->") == 1
     if not omarchy:
         assert f'Environment="CLAUDE_CONFIG_DIR={claude}"' in installed[unit]
         assert f'Environment="CODEX_HOME={codex}"' in installed[unit]

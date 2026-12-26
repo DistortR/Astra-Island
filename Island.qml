@@ -22,6 +22,7 @@ Rectangle {
     readonly property bool claude: card?.agent === "claude"
     readonly property string agentName: claude ? "Claude" : "Codex"
     readonly property bool finished: !!card?.end
+    readonly property string modelName: card?.model || agentName
     readonly property int rowHeight: 21
     readonly property int meterY: finished ? Math.ceil(summary.y + summary.implicitHeight) + 14 : 143
     readonly property real finishedHeight: meterY + 15 + steps.length * rowHeight + 43
@@ -234,7 +235,7 @@ Rectangle {
         visible: opacity > 0
         RowLayout {
             x: 31; y: 10; height: 30; width: parent.width - x; spacing: 10
-            Mono { text: "ASTRA"; font.letterSpacing: 2.5; font.bold: true; color: pill.accent }
+            Mono { text: pill.modelName.toUpperCase(); font.letterSpacing: 1; font.bold: true; color: pill.accent }
             Mono { Layout.fillWidth: true; Layout.minimumWidth: 0; text: " / " + (pill.card?.project || pill.agentName) }
             Rectangle {
                 implicitWidth: badge.implicitWidth + 16; implicitHeight: 21; radius: 10

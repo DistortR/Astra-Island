@@ -41,6 +41,7 @@ def activity(item):
 
 class Session:
     agent = "codex"
+    model = ""
 
     def __init__(self):
         self.offset = self.updated = 0
@@ -64,6 +65,9 @@ class Session:
                     continue
 
     def row(self, row):
+        if row.get("type") == "turn_context":
+            self.model = model_name(row["payload"].get("model")) or self.model
+            return
         if row.get("type") in ("session_meta", "event_msg", "response_item"):
             self.event(row["type"], row["payload"], datetime.fromisoformat(row["timestamp"]).timestamp())
 
@@ -177,7 +181,7 @@ class Session:
                 pulse[6 - int(age // 5)] += 1
         questions = [dict(key=list(key), title=q.get("title", ""), options=q.get("options") or [])
                      for key, q in self.questions.items()]
-        return dict(agent=self.agent, turn=self.turn, questions=questions, pulse=pulse, id=self.id, project=self.project, state=state, start=self.start, end=self.end,
+        return dict(agent=self.agent, model=self.model, turn=self.turn, questions=questions, pulse=pulse, id=self.id, project=self.project, state=state, start=self.start, end=self.end,
                     title=title or self.title or self.last or "Working", note=self.note,
                     count=self.count, total=self.total, ops=self.ops, files=len(self.files),
                     history=self.history, milestones=self.milestones, plan=self.plan, agents=0)
@@ -190,6 +194,16 @@ def snapshots(sessions, now):
             cards[s.parent]["agents"] += 1
             cards[s.parent]["ops"] += s.ops
     return sorted(cards.values(), key=lambda c: (bool(c["end"]), -c["start"]))
+
+
+def model_name(model):
+    """claude-opus-5-6 -> Opus 5.6, gpt-6.2-sol -> GPT 6.2 Sol. Empty when there is no real model."""
+    if not isinstance(model, str) or model.startswith("<"):
+        return ""
+    name = re.sub(r"^claude-|\[.*\]$", "", model)
+    name = re.sub(r"-\d{8}$", "", name)
+    name = re.sub(r"(?<=\d)-(?=\d)", ".", name).replace("-", " ")
+    return clean(" ".join("GPT" if w == "gpt" else w[:1].upper() + w[1:] for w in name.split()))[:24]
 
 
 def codex_log(name):

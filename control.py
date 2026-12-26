@@ -82,7 +82,7 @@ def send(request):
                     return data["result"]
 
         try:
-            call("initialize", {"clientInfo":{"name":"astra_island","version":"1.0"},
+            call("initialize", {"clientInfo":{"name":"lupa","version":"1.0"},
                                 "capabilities":{"experimentalApi":True}})
             ws.send('{"method":"initialized"}')
             return dispatch(request, call)

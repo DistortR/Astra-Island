@@ -65,7 +65,7 @@ class Pane:
         self.tmux("send-keys", "-t", self.id, *keys)
 
     def paste(self, text):
-        name = f"astra-{os.getpid()}"
+        name = f"lupa-{os.getpid()}"
         self.tmux("load-buffer", "-b", name, "-", input=text)
         self.tmux("paste-buffer", "-p", "-r", "-d", "-b", name, "-t", self.id)
 

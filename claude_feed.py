@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from watch import Session, activity, clean
+from watch import Session, activity, clean, model_name
 
 HOME = Path(os.getenv("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 ROOT = HOME / "projects"
@@ -128,6 +128,7 @@ class ClaudeSession(Session):
             if not final:  # A hook or background result resumed the same prompt.
                 self.end, self.state = 0, "active"
         self.updated = now
+        self.model = model_name(row["message"].get("model")) or self.model
         for block in blocks:
             if block.get("type") == "text" and block["text"].strip():
                 text = block["text"].strip()

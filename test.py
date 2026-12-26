@@ -141,3 +141,12 @@ for stale in ([], [("%2","token",0)], [("%1","different",0)], [("%1","token",1)]
         assert not plan_menu.answer(choice)
         keys.assert_not_called()
 print("Plan menu checks passed")
+
+from watch import model_name
+for raw, name in {"gpt-6.2-sol":"GPT 6.2 Sol", "claude-opus-5-6":"Opus 5.6", "claude-haiku-5-5-20260101":"Haiku 5.5",
+                  "claude-opus-5-6[1m]":"Opus 5.6", "<synthetic>":"", None:""}.items():
+    assert model_name(raw) == name
+s = Session()
+s.row({"type":"turn_context", "payload":{"model":"gpt-6.2-sol"}})
+assert s.model == "GPT 6.2 Sol"
+print("Model name checks passed")

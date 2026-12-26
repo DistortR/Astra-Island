@@ -14,11 +14,11 @@ event = {
     "body": "This test reply should appear only on hover.",
 }
 response = subprocess.check_output(
-    ["qs", "ipc", "-p", str(root), "call", "astra", "notify", json.dumps(event)],
+    ["qs", "ipc", "-p", str(root), "call", "lupa", "notify", json.dumps(event)],
     text=True,
     timeout=5,
 )
-assert response.strip() == "handled", f"Astra did not accept the test completion: {response!r}"
+assert response.strip() == "handled", f"Lupa did not accept the test completion: {response!r}"
 
 # Let the card finish animating before measuring the visible layer.
 time.sleep(0.6)
@@ -28,7 +28,7 @@ heights = [
     for monitor in monitors.values()
     for level in monitor["levels"].values()
     for layer in level
-    if layer["namespace"] == "astra-island"
+    if layer["namespace"] == "lupa"
 ]
-assert heights == [42], f"Expected one 42-pixel Astra layer with the pointer away, got {heights}"
+assert heights == [42], f"Expected one 42-pixel Lupa layer with the pointer away, got {heights}"
 print("Compact completion card check passed")

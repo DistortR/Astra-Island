@@ -113,7 +113,7 @@ def send_to_island(event, agent):
     try:
         result = subprocess.run(
             ["/usr/bin/qs", "ipc", "-p", str(Path(__file__).resolve().parent),
-             "call", "astra", "notify", json.dumps(payload)],
+             "call", "lupa", "notify", json.dumps(payload)],
             capture_output=True, text=True, timeout=2,
         )
         return result.returncode == 0 and result.stdout.strip() == "handled"

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Install or remove only Astra's own unit and marked config blocks."""
+"""Install or remove only Lupa's own unit and marked config blocks."""
 import json
 import os
 import shlex
@@ -14,11 +14,11 @@ root = Path(__file__).resolve().parent
 config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
 codex = Path(os.environ.get("CODEX_HOME") or home / ".codex").resolve()
 claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude").resolve()
-unit = config / "systemd/user/astra-island.service"
+unit = config / "systemd/user/lupa.service"
 main = config / "hypr/hyprland.lua"
 look = main.with_name("looknfeel.lua")
 layer = look if main.is_file() and 'require("hypr.looknfeel")' in main.read_text() else main
-if look.is_file() and "-- Astra Island" in look.read_text():
+if look.is_file() and "-- Lupa" in look.read_text():
     layer = look
 if any(ch in str(root) + str(codex) + str(claude) for ch in '\r\n"\\'):
     sys.exit("Choose a directory without double quotes, backslashes or newlines.")
@@ -27,7 +27,7 @@ if claude != (home / ".claude").resolve():
     environment += f'Environment="CLAUDE_CONFIG_DIR={str(claude).replace("%","%%")}"\n'
 exec_root = str(root).replace("%", "%%").replace("$", "$$")
 service = f"""[Unit]
-Description=Astra Island for Codex
+Description=Lupa for Codex
 PartOf=graphical-session.target
 
 [Service]
@@ -40,19 +40,19 @@ WantedBy=graphical-session.target
 """
 blocks = {
     layer: """
--- Astra Island
+-- Lupa
 hl.layer_rule({
-  match = { namespace = "^astra-island$" },
+  match = { namespace = "^lupa$" },
   no_anim = true, animation = "none",
   blur = true,
   ignore_alpha = 0.2,
 })
--- End Astra Island
+-- End Lupa
 """,
     codex / "AGENTS.md": """
-<!-- Astra Island -->
+<!-- Lupa -->
 For multi-step tasks, prefix visible progress updates with “2/5 · Testing — …” using the actual completed step count, total planned steps and current activity. Start at 0/N when the plan is known, update at milestones, and use N/N only after verification. Omit the fraction if the total is unknown. Keep updates safe for a desktop overlay.
-<!-- End Astra Island -->
+<!-- End Lupa -->
 """
 }
 # Shared instruction files, such as Omarchy's, already have the block by the time this one is read.
@@ -64,7 +64,7 @@ claude_hook = {"type": "command", "command": "/usr/bin/python3 " + shlex.quote(s
 
 
 def hooked(text, add):
-    """Claude's settings with Astra's Stop hook added or removed, and everything else kept."""
+    """Claude's settings with Lupa's Stop hook added or removed, and everything else kept."""
     data = json.loads(text or "{}")
     if not isinstance(data, dict) or not isinstance(data.get("hooks", {}), dict) \
             or not isinstance(data.get("hooks", {}).get("Stop", []), list):
@@ -95,16 +95,16 @@ if unit.exists() and unit.read_text() != service:
     sys.exit(f"Unrecognized unit, leaving {unit} untouched")
 system = ["systemctl", "--user"]
 notify_config = codex / "config.toml"
-notify_block = '# Astra Island\nnotify = ' + json.dumps(["/usr/bin/python3", str(root / "codex-notify")], ensure_ascii=False) + '\n# End Astra Island\n'
+notify_block = '# Lupa\nnotify = ' + json.dumps(["/usr/bin/python3", str(root / "codex-notify")], ensure_ascii=False) + '\n# End Lupa\n'
 old_config = notify_config.read_text() if notify_config.exists() else ""
 hook = home / ".local/bin/codex-notify"
-backup = hook.with_name("codex-notify.before-astra")
+backup = hook.with_name("codex-notify.before-lupa")
 target = root / "codex-notify"
 if not remove:
     for name in ("shell.qml", "Island.qml", "Composer.qml", "Spark.qml", "watch.py", "plan_menu.py", "control.py", "codex-notify",
                  "claude_feed.py", "claude_control.py", "claude-notify", "claude-done.wav"):
         if not (root / name).is_file():
-            sys.exit(f"Missing {name}. Install from the complete Astra Island folder.")
+            sys.exit(f"Missing {name}. Install from the complete Lupa folder.")
     if not main.is_file():
         sys.exit(f"Expected a Hyprland Lua config at {main}. No changes made.")
     if subprocess.check_output(["hyprctl", "configerrors"]).strip():
@@ -121,10 +121,10 @@ if not remove:
     print(f"Layer rule: {layer}\nProgress instructions: {codex / 'AGENTS.md'}\nUser service: {unit}")
     if "notify" not in settings:
         blocks[notify_config] = notify_block
-        print(f"Adding the Astra notification hook to {notify_config}")
+        print(f"Adding the Lupa notification hook to {notify_config}")
     else:
         print("Keeping the current Codex notify setting.")
-    print(f"Adding the Astra Stop hook to {claude_settings}" if claude.is_dir() else "Claude Code not found, skipping its hook.")
+    print(f"Adding the Lupa Stop hook to {claude_settings}" if claude.is_dir() else "Claude Code not found, skipping its hook.")
     if sys.argv[1:] == ["check"]:
         print("Preflight passed. No changes made.")
         sys.exit(0)
@@ -135,7 +135,7 @@ if remove and unit.exists():
     unit.unlink()
 for path, block in blocks.items():
     old = path.read_text() if path.exists() else ""
-    # Upgrade the original Astra layer rule without appending a second rule.
+    # Upgrade the original Lupa layer rule without appending a second rule.
     legacy = block.replace('  no_anim = true, animation = "none",\n', "")
     new = old.replace(legacy, block)
     if remove:
@@ -144,7 +144,7 @@ for path, block in blocks.items():
         new = block + new if path == notify_config else new + block
     if old != new:
         path.parent.mkdir(parents=True, exist_ok=True)
-        file_backup = path.with_name(path.name + ".before-astra")
+        file_backup = path.with_name(path.name + ".before-lupa")
         if not remove and path.exists() and not file_backup.exists():
             shutil.copy2(path, file_backup)
         path.write_text(new)
@@ -164,18 +164,18 @@ if claude.is_dir() and (claude_settings.exists() or not remove):
     except ValueError as error:
         sys.exit(f"Cannot read {claude_settings}: {error}")
     if old != new:
-        file_backup = claude_settings.with_name(claude_settings.name + ".before-astra")
+        file_backup = claude_settings.with_name(claude_settings.name + ".before-lupa")
         if not remove and old and not file_backup.exists():
             shutil.copy2(claude_settings, file_backup)
         claude_settings.write_text(new)
 # Only replace the known custom hook. Leave independently edited versions alone.
 if remove and hook.is_symlink() and hook.readlink() == target and backup.is_file():
-    restore = hook.with_suffix(".restore-astra")
+    restore = hook.with_suffix(".restore-lupa")
     restore.touch(exist_ok=False)
     shutil.copy2(backup, restore)
     restore.replace(hook)
 elif not remove and not hook.is_symlink() and backup.is_file() and hook.is_file() and hook.read_bytes() == backup.read_bytes():
-    link = hook.with_suffix(".link-astra")
+    link = hook.with_suffix(".link-lupa")
     link.symlink_to(target)
     link.replace(hook)
 if remove and shutil.which("hyprctl") and os.getenv("HYPRLAND_INSTANCE_SIGNATURE"):
@@ -187,6 +187,6 @@ run(*system, "daemon-reload")
 if not remove:
     run(*system, "enable", unit.name)
     run(*system, "restart", unit.name)
-    print("Astra Island started. Preview with: qs ipc -p . call astra demo")
+    print("Lupa started. Preview with: qs ipc -p . call lupa demo")
 else:
-    print("Astra Island removed. Project files and backups were kept.")
+    print("Lupa removed. Project files and backups were kept.")

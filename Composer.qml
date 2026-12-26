@@ -15,7 +15,7 @@ Item {
     readonly property bool typing: field.activeFocus
     readonly property bool planMenu: !!card?.planMenu
     readonly property string agentName: card?.agent === "claude" ? "Claude" : "Codex"
-    // Claude chats outside tmux, and prompts Astra does not answer, stay in the terminal.
+    // Claude chats outside tmux, and prompts Lupa does not answer, stay in the terminal.
     readonly property bool readOnly: card?.control === false
     readonly property bool terminalOnly: readOnly || (card?.agent === "claude" && card.state === "ask" && !question)
     readonly property bool answering: !!question && !chatMode
